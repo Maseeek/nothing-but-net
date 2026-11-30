@@ -47,7 +47,8 @@ export async function sendSessionData(sessionData, startedBy) {
         const owner = startedBy ?? getCurrentUser();
 
         const payload = {
-            userId: owner?.userId || null,
+            // Guests send none. The API does not take null for an id.
+            userId: owner?.userId,
             makes: sessionData.makes,
             misses: sessionData.misses,
             longest_streak: sessionData.longest_streak,

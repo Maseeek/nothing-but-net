@@ -135,16 +135,16 @@ function isLoggedIn() {
 
         // Check if the token has expired
         if (expirationDate < now) {
-            console.log("Token has expired. Logging out.");
-            logout(); // Automatically log out and clear the expired token
+            // Only forget the token. Going to the login page would reload the site and stop a running analysis.
+            localStorage.removeItem('authToken');
             return false;
         }
 
         return true; // Token exists and is not expired
 
     } catch (error) {
-        console.error("Failed to parse token, logging out.", error);
-        logout(); // If token is malformed, log out
+        console.error("Failed to parse token, forgetting it.", error);
+        localStorage.removeItem('authToken');
         return false;
     }
 }
@@ -180,10 +180,6 @@ function getCurrentUser() {
 function logout() {
     localStorage.removeItem('authToken');
     window.location.href = 'login';
-
-    // Optional: Notify server
-    fetch(`${API_BASE}/api/logout`, { method: 'POST' })
-        .catch(err => console.error('Logout API error:', err));
 }
 
 // UI update function with null checks

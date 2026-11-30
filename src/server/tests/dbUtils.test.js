@@ -1,53 +1,39 @@
-// `tests/dbUtils.test.js`
+// Run with: node --test src/server/tests/dbUtils.test.js
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
 import mongoose from 'mongoose';
-import { getSessionsByUser, getLongestStreak, getFieldGoalPercentage, getGraphData } from '../src/server/dbUtils.js';
-import { Session } from '../server.js'; // Import the Session model
+import Session from '../models/Session.js';
+import { getFieldGoalPercentage, getGraphData, getLongestStreak, getSessionsByUser } from '../dbUtils.js';
 
-beforeAll(async () => {
-    await mongoose.connect('your-mongodb-uri', { useNewUrlParser: true, useUnifiedTopology: true });
+const userId = new mongoose.Types.ObjectId();
+const rows = [
+    { userId, makes: 5, misses: 3, longestStreak: 4, shots_results: [], fg_percentage: 62.5, sessionDate: new Date(2) },
+    { userId, makes: 2, misses: 6, longestStreak: 2, shots_results: [], fg_percentage: 25, sessionDate: new Date(1) },
+];
+let found = rows;
+const query = { sort: () => query, select: () => query, limit: () => query, lean: async () => found };
+const find = mock.method(Session, 'find', () => query);
+
+test('sessions are the ones of the user', async () => {
+    assert.deepEqual(await getSessionsByUser(userId), rows);
+    assert.deepEqual(find.mock.calls.at(-1).arguments[0], { userId });
 });
 
-afterAll(async () => {
-    await mongoose.connection.close();
+test('longest streak', async () => {
+    assert.equal(await getLongestStreak(userId), 4);
+    found = [];
+    assert.equal(await getLongestStreak(userId), 0);
+    found = rows;
 });
 
-describe('dbUtils.js Tests', () => {
-    const mockUserId = new mongoose.Types.ObjectId();
+test('field goal percentage', async (t) => {
+    const aggregate = t.mock.method(Session, 'aggregate', async () => [{ totalMakes: 7, totalMisses: 9 }]);
+    assert.equal(await getFieldGoalPercentage(String(userId)), 43.75);
+    assert.ok(aggregate.mock.calls[0].arguments[0][0].$match.userId.equals(userId));
+    aggregate.mock.mockImplementation(async () => []);
+    assert.equal(await getFieldGoalPercentage(userId), 0);
+});
 
-    beforeEach(async () => {
-        // Insert mock data into the database
-        await Session.insertMany([
-            { userId: mockUserId, makes: 5, misses: 3, longestStreak: 4, fg_percentage: 62.5, sessionDate: new Date() },
-            { userId: mockUserId, makes: 2, misses: 6, longestStreak: 2, fg_percentage: 25, sessionDate: new Date() }
-        ]);
-    });
-
-    afterEach(async () => {
-        // Clear the database after each test
-        await Session.deleteMany({});
-    });
-
-    test('getSessionsByUser should return sessions for a user', async () => {
-        const sessions = await getSessionsByUser(mockUserId);
-        expect(sessions).toHaveLength(2);
-    });
-
-    test('getLongestStreak should return the longest streak for a user', async () => {
-        const longestStreak = await getLongestStreak(mockUserId);
-        expect(longestStreak).toBe(4);
-    });
-
-    test('getFieldGoalPercentage should calculate field goal percentage', async () => {
-        const fgPercentage = await getFieldGoalPercentage(mockUserId);
-        expect(fgPercentage).toBeCloseTo(46.15, 2); // Average FG% of mock data
-    });
-
-    test('getGraphData should prepare data for graphs', async () => {
-        const graphData = await getGraphData(mockUserId);
-        expect(graphData).toHaveLength(2);
-        expect(graphData[0]).toHaveProperty('date');
-        expect(graphData[0]).toHaveProperty('makes');
-        expect(graphData[0]).toHaveProperty('misses');
-        expect(graphData[0]).toHaveProperty('fgPercentage');
-    });
+test('graph data', async () => {
+    assert.deepEqual((await getGraphData(userId))[0], { date: rows[0].sessionDate, makes: 5, misses: 3, fgPercentage: 62.5 });
 });

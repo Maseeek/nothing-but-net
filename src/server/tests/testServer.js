@@ -47,12 +47,15 @@ export async function startTestServer() {
     mock.method(console, 'log', () => {});
     mock.method(console, 'error', () => {});
 
-    const call = async (method, path, { token, body } = {}) => {
-        const headers = {};
+    const url = `http://127.0.0.1:${server.address().port}`;
+
+    // A body that is already text is sent byte for byte.
+    const call = async (method, path, { token, body, headers: extra } = {}) => {
+        const headers = { ...extra };
         if (token !== undefined) headers.Authorization = `Bearer ${token}`;
         if (body !== undefined) headers['Content-Type'] = 'application/json';
-        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
-            method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+        const response = await fetch(`${url}${path}`, {
+            method, headers, body: body === undefined || typeof body === 'string' ? body : JSON.stringify(body),
         });
         return { status: response.status, body: await response.json().catch(() => null) };
     };

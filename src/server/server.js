@@ -2,7 +2,6 @@ import dotenv from 'dotenv';
 import express from 'express';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import helmet from 'helmet';
 import cors from 'cors';
 import compression from 'compression';
@@ -14,8 +13,9 @@ import {
     emailValidation
 } from './middleware/validation.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import { requireAuthSession, requireOwnUserId, requireSessionOwner } from './middleware/auth.js';
-import { JWT_SECRET } from './jwtSecret.js';
+import { requireAuthSession, requireOwnUserId, requireSessionOwner, signToken, userForToken } from './middleware/auth.js';
+import { clientIp } from './clientIp.js';
+import { longestStreak } from './streak.js';
 
 
 dotenv.config();
@@ -69,7 +69,12 @@ app.use(cors({
     credentials: true // Important for sessions/cookies/auth headers
 }));
 
-app.use(express.json());
+// Stripe signs the exact bytes it sends, so the webhook needs them as well as the parsed body.
+app.use(express.json({
+    verify: (req, res, raw) => {
+        if (req.originalUrl.split('?')[0] === '/api/webhook') req.rawBody = raw;
+    }
+}));
 app.use(helmet());
 app.use(compression());
 
@@ -214,18 +219,7 @@ app.post('/api/login', loginValidation, async (req, res, next) => {
         // The phone apps stay signed in for longer. Nothing else depends on the client.
         const expiresIn = client === 'mobile' ? '30d' : '1h';
 
-        const token = jwt.sign(
-            { 
-                userId: user._id, 
-                username: user.username, 
-                email: user.email, 
-                emailVerified: user.emailVerified,
-                isPro: user.isPro,
-                subscriptionPlan: user.subscriptionPlan
-            },
-            JWT_SECRET,
-            { expiresIn }
-        );
+        const token = signToken(user, expiresIn);
         res.json({ token });
 
     } catch (err) {
@@ -234,14 +228,9 @@ app.post('/api/login', loginValidation, async (req, res, next) => {
     }
 });
 
-app.get('/api/profile', async (req, res, next) => {
+app.get('/api/profile', requireAuthSession, async (req, res, next) => {
     try {
-        const token = req.headers.authorization?.split(' ')[1];
-        if (!token) return res.status(401).json({ error: 'No token provided' });
-
-        const decoded = jwt.verify(token, JWT_SECRET);
-        const user = await User.findById(decoded.userId).select('-password');
-        if (!user) return res.status(404).json({ error: 'User not found' });
+        const { user } = req;
 
         res.json({
             userId: user._id,
@@ -269,8 +258,8 @@ app.post('/api/session', sessionValidation, requireSessionOwner, async (req, res
 
         const session = new Session({
             userId, 
-            ip: !userId ? req.ip : undefined,
-            makes, misses, longest_streak, average_angle, average_make_angle,
+            ip: !userId ? clientIp(req) : undefined,
+            makes, misses, longestStreak: longest_streak, average_angle, average_make_angle,
             average_miss_angle, fg_percentage, shot_angles, shots_results, total_shots, sessionDate: new Date()
         });
         await session.save();
@@ -278,7 +267,7 @@ app.post('/api/session', sessionValidation, requireSessionOwner, async (req, res
         // Also save to Analysis for tracking
         const analysis = new Analysis({
             userId,
-            ip: !userId ? req.ip : undefined,
+            ip: !userId ? clientIp(req) : undefined,
             totalShots: total_shots,
             madeShots: makes,
             fgPercentage: fg_percentage,
@@ -298,12 +287,12 @@ app.get('/api/longest-streak/:userId', requireAuthSession, requireOwnUserId, asy
     try {
         const { userId } = req.params;
 
-        const sessions = await Session.find({ userId }).sort({ longestStreak: -1 }).limit(1).lean();
+        const sessions = await Session.find({ userId }).select('longestStreak shots_results').lean();
         if (!sessions.length) {
             return res.status(404).json({ error: 'No sessions found for this user' });
         }
 
-        res.json({ longestStreak: sessions[0].longestStreak });
+        res.json({ longestStreak: Math.max(...sessions.map(longestStreak)) });
     } catch (err) {
         next(err);
     }
@@ -314,11 +303,15 @@ app.get('/api/sessions/:userId', requireAuthSession, requireOwnUserId, async (re
         const { userId } = req.params;
 
         const sessions = await Session.find({ userId })
-            .select('sessionDate makes misses longest_streak fg_percentage shot_angles shots_results average_angle average_make_angle average_miss_angle total_shots')
+            .select('sessionDate makes misses longestStreak fg_percentage shot_angles shots_results average_angle average_make_angle average_miss_angle total_shots')
             .sort({ sessionDate: -1 })
             .lean();
 
-        res.json(sessions); // Returns [] if no sessions — empty state, not an error
+        // The web reads both names and the apps read longest_streak.
+        res.json(sessions.map((session) => {
+            const streak = longestStreak(session);
+            return { ...session, longestStreak: streak, longest_streak: streak };
+        })); // Returns [] if no sessions — empty state, not an error
     } catch (err) {
         next(err);
     }
@@ -328,7 +321,7 @@ app.get('/api/field-goal-percentage/:userId', requireAuthSession, requireOwnUser
         const { userId } = req.params;
 
         const stats = await Session.aggregate([
-            { $match: { userId: mongoose.Types.ObjectId(userId) } },
+            { $match: { userId: new mongoose.Types.ObjectId(userId) } },
             {
                 $group: {
                     _id: null,
@@ -393,11 +386,9 @@ app.get('/api/user-limits', async (req, res, next) => {
         if (authHeader && authHeader.startsWith('Bearer ')) {
             try {
                 const token = authHeader.split(' ')[1];
-                const decoded = jwt.verify(token, JWT_SECRET);
-                userId = decoded.userId;
-                
-                const user = await User.findById(userId);
+                const user = await userForToken(token);
                 if (user) {
+                    userId = user._id;
                     plan = user.subscriptionPlan || (user.isPro ? 'pro' : 'free');
                 }
             } catch (authErr) {
@@ -411,11 +402,12 @@ app.get('/api/user-limits', async (req, res, next) => {
         if (plan === 'guest') {
             // Check last 24 hours for guest by IP
             const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-            analysisCount = await Analysis.countDocuments({
-                ip: req.ip,
+            const ip = clientIp(req);
+            analysisCount = ip ? await Analysis.countDocuments({
+                ip,
                 userId: null,
                 date: { $gte: oneDayAgo }
-            });
+            }) : 0;
         } else {
             // Check last 7 days for registered users
             const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -517,18 +509,7 @@ app.post('/api/verify-email', async (req, res, next) => {
         await user.save();
 
         // Create and send back a NEW token with the updated user info
-        const newToken = jwt.sign(
-            {
-                userId: user._id,
-                username: user.username,
-                email: user.email,
-                emailVerified: user.emailVerified, // This will now be true
-                isPro: user.isPro,
-                subscriptionPlan: user.subscriptionPlan
-            },
-            JWT_SECRET,
-            { expiresIn: '1h' }
-        );
+        const newToken = signToken(user, '1h');
 
         res.status(200).json({
             message: 'Email verified successfully!',
@@ -603,6 +584,12 @@ app.post('/api/forgot-password', emailValidation, async (req, res, next) => {
     }
 });
 
+// What each Stripe price buys
+const PLAN_BY_PRICE = {
+    price_1Sr78K0lkHUim5wo9C2J6xhp: 'standard',
+    price_1Sr77w0lkHUim5woxWcXdHbO: 'pro'
+};
+
 // --- NEW API ROUTE: STRIPE CHECKOUT ---
 app.post('/api/create-checkout-session', requireAuthSession, async (req, res, next) => {
     try {
@@ -610,13 +597,13 @@ app.post('/api/create-checkout-session', requireAuthSession, async (req, res, ne
         const { priceId } = req.body; // Expecting priceId from frontend
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
 
-        // Map price IDs to internal plan names for metadata
-        let planType = 'pro'; // Default fallback
-        if (priceId === 'price_1Sr78K0lkHUim5wo9C2J6xhp') planType = 'standard';
-        else if (priceId === 'price_1Sr77w0lkHUim5woxWcXdHbO') planType = 'pro';
-
         if (!priceId) {
             return res.status(400).json({ error: 'Price ID is required' });
+        }
+
+        const planType = Object.hasOwn(PLAN_BY_PRICE, priceId) ? PLAN_BY_PRICE[priceId] : undefined;
+        if (!planType) {
+            return res.status(400).json({ error: 'This plan is not available' });
         }
 
         const session = await stripe.checkout.sessions.create({
@@ -646,47 +633,69 @@ app.post('/api/create-checkout-session', requireAuthSession, async (req, res, ne
 // --- NEW API ROUTE: STRIPE WEBHOOK ---
 app.post('/api/webhook', async (req, res, next) => {
     const sig = req.headers['stripe-signature'];
-    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+
+    // Without the secret nothing can be checked. A 5xx makes Stripe try again later.
+    if (!endpointSecret) {
+        console.error('STRIPE_WEBHOOK_SECRET is not set, so Stripe events cannot be read.');
+        return res.status(500).send('Webhook is not configured');
+    }
 
     let event;
-
-    // console.log("Webhook received. Signature:", sig); // Optional: debug log
-
     try {
         event = stripe.webhooks.constructEvent(req.rawBody, sig, endpointSecret);
     } catch (err) {
         console.error(`Webhook signature verification failed: ${err.message}`);
-        console.error(`Make sure your .env STRIPE_WEBHOOK_SECRET matches the one from 'stripe listen'`);
+        console.error(`Make sure STRIPE_WEBHOOK_SECRET matches the endpoint in the Stripe dashboard, or the one from 'stripe listen'`);
         return res.status(400).send(`Webhook Error: ${err.message}`);
     }
 
-    // Handle the event
-    console.log(`Webhook Event Type: ${event.type}`); // Log event type
+    console.log(`Webhook Event Type: ${event.type}`);
 
     if (event.type === 'checkout.session.completed') {
-        const session = event.data.object;
-        const userId = session.client_reference_id;
-        const planType = session.metadata?.planType || 'pro'; // Default to pro if missing
+        const { client_reference_id: userId, metadata, payment_status, customer } = event.data.object;
+        const planType = metadata?.planType;
 
-        console.log(`Processing checkout.session.completed for user: ${userId}, Plan: ${planType}`);
+        // Only checkouts this server created, once they are paid for.
+        if (payment_status === 'unpaid' || !Object.values(PLAN_BY_PRICE).includes(planType) || !mongoose.isValidObjectId(userId)) {
+            console.error(`Checkout not applied. User: ${userId}, plan: ${planType}, payment: ${payment_status}`);
+            return res.status(200).send();
+        }
 
-        if (userId) {
-            try {
-                const user = await User.findById(userId);
-                if (user) {
-                    user.isPro = true; // Legacy support
-                    user.subscriptionPlan = planType;
-                    user.stripeCustomerId = session.customer;
-                    await user.save();
-                    console.log(`SUCCESS: User ${user.username} upgraded to ${planType} via Stripe.`);
-                } else {
-                    console.error(`User not found for ID: ${userId}`);
-                }
-            } catch (error) {
-                console.error('Error updating user status from webhook:', error);
+        try {
+            const user = await User.findById(userId);
+            if (user) {
+                user.isPro = true; // Legacy support
+                user.subscriptionPlan = planType;
+                user.stripeCustomerId = customer;
+                await user.save();
+                console.log(`SUCCESS: User ${user.username} upgraded to ${planType} via Stripe.`);
+            } else {
+                console.error(`User not found for ID: ${userId}`);
             }
-        } else {
-            console.error('No client_reference_id found in session.');
+        } catch (error) {
+            // Not a 200, so that Stripe sends the event again.
+            console.error('Error updating user status from webhook:', error);
+            return res.status(500).send('Could not update the user');
+        }
+    }
+
+    // The subscription has ended, after a cancellation or unpaid invoices.
+    if (event.type === 'customer.subscription.deleted') {
+        const { customer } = event.data.object;
+        try {
+            // Every checkout makes a new customer, so this is only the one that paid for the current plan.
+            const user = typeof customer === 'string' && customer ? await User.findOne({ stripeCustomerId: customer }) : null;
+            if (user) {
+                user.isPro = false;
+                user.subscriptionPlan = 'free';
+                user.stripeCustomerId = null;
+                await user.save();
+                console.log(`Subscription of ${user.username} ended.`);
+            }
+        } catch (error) {
+            console.error('Error ending a subscription from webhook:', error);
+            return res.status(500).send('Could not update the user');
         }
     }
 
@@ -710,6 +719,7 @@ app.post('/api/reset-password/:token', async (req, res, next) => {
         user.password = await bcrypt.hash(req.body.password, 10);
         user.resetPasswordToken = undefined; // Clear the token
         user.resetPasswordExpires = undefined;
+        user.tokenVersion = (user.tokenVersion ?? 0) + 1; // Signs out every device
         await user.save();
 
         res.status(200).json({ message: 'Password has been successfully reset.' });

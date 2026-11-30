@@ -1,6 +1,7 @@
 // `src/server/dbUtils.js`
 import mongoose from 'mongoose';
-import { Session } from './server.js' // Import your Session model
+import Session from './models/Session.js';
+import { longestStreak } from './streak.js';
 
 // Function to retrieve all sessions for a user
 export async function getSessionsByUser(userId) {
@@ -14,8 +15,8 @@ export async function getSessionsByUser(userId) {
 // Function to get the longest streak for a user
 export async function getLongestStreak(userId) {
     try {
-        const session = await Session.find({ userId }).sort({ longestStreak: -1 }).limit(1);
-        return session.length ? session[0].longestStreak : 0;
+        const sessions = await Session.find({ userId }).select('longestStreak shots_results').lean();
+        return Math.max(0, ...sessions.map(longestStreak));
     } catch (error) {
         console.error('Error retrieving longest streak:', error);
         throw error;
@@ -26,7 +27,7 @@ export async function getLongestStreak(userId) {
 export async function getFieldGoalPercentage(userId) {
     try {
         const stats = await Session.aggregate([
-            { $match: { userId: mongoose.Types.ObjectId(userId) } },
+            { $match: { userId: new mongoose.Types.ObjectId(userId) } },
             {
                 $group: {
                     _id: null,

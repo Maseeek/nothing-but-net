@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
+import { API_BASE_URL } from '../config.js';
 import '../css/Pricing.css';
 
 const Pricing = ({ user }) => {
@@ -15,7 +16,7 @@ const Pricing = ({ user }) => {
                 return;
             }
 
-            const response = await fetch('/api/create-checkout-session', {
+            const response = await fetch(`${API_BASE_URL}/api/create-checkout-session`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
