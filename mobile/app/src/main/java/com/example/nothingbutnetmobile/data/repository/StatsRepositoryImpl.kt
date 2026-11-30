@@ -5,7 +5,6 @@ import com.example.nothingbutnetmobile.data.local.entity.SessionEntity
 import com.example.nothingbutnetmobile.data.local.entity.toDomain
 import com.example.nothingbutnetmobile.data.remote.AuthApi
 import com.example.nothingbutnetmobile.data.remote.models.SessionRequest
-import com.example.nothingbutnetmobile.data.remote.models.MongoObjectId
 import com.example.nothingbutnetmobile.domain.model.Session
 import com.example.nothingbutnetmobile.domain.model.toEntity
 import com.example.nothingbutnetmobile.domain.model.calculateLongestStreak
@@ -131,7 +130,7 @@ class StatsRepositoryImpl @Inject constructor(
         return try {
             val userId = authRepository.getUserId()
             val request = SessionRequest(
-                userId = userId?.let { MongoObjectId(it) },
+                userId = userId,
                 makes = session.makes,
                 misses = session.misses,
                 longestStreak = session.longestStreak,

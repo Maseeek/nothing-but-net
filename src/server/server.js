@@ -14,7 +14,8 @@ import {
     emailValidation
 } from './middleware/validation.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import { requireAuthSession } from './middleware/auth.js';
+import { requireAuthSession, requireOwnUserId, requireSessionOwner } from './middleware/auth.js';
+import { JWT_SECRET } from './jwtSecret.js';
 
 
 dotenv.config();
@@ -36,7 +37,6 @@ const PLAN_LIMITS = {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'secret';
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 
 // MongoDB Connection
@@ -192,7 +192,7 @@ app.post('/api/register', registerValidation, async (req, res) => {
 
 app.post('/api/login', loginValidation, async (req, res, next) => {
     try {
-        const { username, password } = req.body;
+        const { username, password, client } = req.body;
         console.log(`[Login] Request received for user: ${username}`);
 
         // Convert input username to lowercase to match registration
@@ -211,6 +211,9 @@ app.post('/api/login', loginValidation, async (req, res, next) => {
 
         console.log(`[Login] Successful login for: ${lowerCaseUsername}`);
 
+        // The phone apps stay signed in for longer. Nothing else depends on the client.
+        const expiresIn = client === 'mobile' ? '30d' : '1h';
+
         const token = jwt.sign(
             { 
                 userId: user._id, 
@@ -221,7 +224,7 @@ app.post('/api/login', loginValidation, async (req, res, next) => {
                 subscriptionPlan: user.subscriptionPlan
             },
             JWT_SECRET,
-            { expiresIn: '1h' }
+            { expiresIn }
         );
         res.json({ token });
 
@@ -252,10 +255,11 @@ app.get('/api/profile', async (req, res, next) => {
     }
 });
 
-app.post('/api/session', sessionValidation, async (req, res, next) => {
+app.post('/api/session', sessionValidation, requireSessionOwner, async (req, res, next) => {
     try {
+        const userId = req.user?._id; // undefined for guests
         const {
-            userId, makes, misses, longest_streak, average_angle, average_make_angle,
+            makes, misses, longest_streak, average_angle, average_make_angle,
             average_miss_angle, fg_percentage, shot_angles, shots_results, total_shots
         } = req.body;
 
@@ -290,7 +294,7 @@ app.post('/api/session', sessionValidation, async (req, res, next) => {
     }
 });
 
-app.get('/api/longest-streak/:userId', async (req, res, next) => {
+app.get('/api/longest-streak/:userId', requireAuthSession, requireOwnUserId, async (req, res, next) => {
     try {
         const { userId } = req.params;
 
@@ -305,7 +309,7 @@ app.get('/api/longest-streak/:userId', async (req, res, next) => {
     }
 });
 
-app.get('/api/sessions/:userId', async (req, res, next) => {
+app.get('/api/sessions/:userId', requireAuthSession, requireOwnUserId, async (req, res, next) => {
     try {
         const { userId } = req.params;
 
@@ -319,7 +323,7 @@ app.get('/api/sessions/:userId', async (req, res, next) => {
         next(err);
     }
 });
-app.get('/api/field-goal-percentage/:userId', async (req, res, next) => {
+app.get('/api/field-goal-percentage/:userId', requireAuthSession, requireOwnUserId, async (req, res, next) => {
     try {
         const { userId } = req.params;
 
@@ -493,7 +497,7 @@ app.post('/api/verify-email', async (req, res, next) => {
     try {
         const { token } = req.body;
 
-        if (!token) {
+        if (typeof token !== 'string' || !token) {
             return res.status(400).json({ error: 'Verification token is missing.' });
         }
 

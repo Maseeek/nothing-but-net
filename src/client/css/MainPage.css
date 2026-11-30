@@ -495,3 +495,29 @@
     padding: 20px;
     box-sizing: border-box;
 }
+
+.popup-content.sign-in-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    width: 90%;
+    max-width: 400px;
+    padding: 2rem;
+    color: var(--text-primary);
+    text-align: center;
+}
+
+.sign-in-popup-actions {
+    display: flex;
+    gap: 1rem;
+}
+
+.sign-in-popup-actions button {
+    flex: 1;
+}
+
+@media (max-width: 768px) {
+    .sign-in-popup-actions {
+        flex-direction: column;
+    }
+}

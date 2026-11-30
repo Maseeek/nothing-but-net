@@ -27,6 +27,10 @@
 - [x] Implement backend frequency validation and `/api/user-limits` endpoint.
 - [x] Implement IP-based tracking for Guest daily limits.
 - [x] Implement premium UI "Locked" states (Arc Consistency, Intelligence) for lower-tier users.
+- [x] Require the signed-in user's token on the session endpoints. The web client keeps a session when the sign-in ends during an analysis.
+- [x] Refuse to start in production without a real `JWT_SECRET`.
+- [x] Keep phone sign-ins for 30 days.
+- [x] Send sessions from `mobile/` in the format the API accepts.
 
 ## 🎥 Computer Vision (Python / cv_service)
 - [ ] Test accuracy of shooting metrics and trajectory estimations.

@@ -10,8 +10,9 @@ data class MongoDate(
     @SerializedName("\$date") val dateStr: String
 )
 
+// POST api/session. the server wants the bare id in userId and the results in shots_results
 data class SessionRequest(
-    @SerializedName("userId") val userId: MongoObjectId?,
+    @SerializedName("userId") val userId: String?,
     @SerializedName("makes") val makes: Int,
     @SerializedName("misses") val misses: Int,
     @SerializedName("longest_streak") val longestStreak: Int,
@@ -19,8 +20,8 @@ data class SessionRequest(
     @SerializedName("average_make_angle") val averageMakeAngle: Double,
     @SerializedName("average_miss_angle") val averageMissAngle: Double,
     @SerializedName("fg_percentage") val fgPercentage: Double,
-    @SerializedName(value = "shot_angles", alternate = ["shotAngles"]) val shotAngles: List<Double>,
-    @SerializedName(value = "shot_results", alternate = ["shotsResults", "shots_results", "shotResults"]) val shotsResults: List<Int>,
+    @SerializedName("shot_angles") val shotAngles: List<Double>,
+    @SerializedName("shots_results") val shotsResults: List<Int>,
     @SerializedName("total_shots") val totalShots: Int
 )
 

@@ -51,6 +51,7 @@ ChartJS.register(
 function Results() {
     const [data, setData] = useState(null);
     const [history, setHistory] = useState([]);
+    const [historyNeedsSignIn, setHistoryNeedsSignIn] = useState(false);
     const [loading, setLoading] = useState(true);
     const [showAngle, setShowAngle] = useState(true);
     const { status } = useAnalysis();
@@ -79,7 +80,12 @@ function Results() {
             // 2. Fetch Session History for Intelligence Sidebar
             if (currentUser?.userId) {
                 try {
-                    const response = await fetch(`${API_BASE_URL}/api/sessions/${currentUser.userId}`);
+                    const response = await fetch(`${API_BASE_URL}/api/sessions/${currentUser.userId}`, {
+                        headers: {
+                            'Authorization': `Bearer ${localStorage.getItem('authToken')}`
+                        }
+                    });
+                    setHistoryNeedsSignIn(response.status === 401 || response.status === 403);
                     if (response.ok) {
                         const historyData = await response.json();
                         setHistory(historyData);
@@ -463,7 +469,11 @@ function Results() {
                                     <ChevronRight size={14} className="history-arrow" />
                                 </div>
                             ))}
-                            {history.length === 0 && <p className="empty-text">No history yet.</p>}
+                            {history.length === 0 && (
+                                <p className="empty-text">
+                                    {historyNeedsSignIn ? 'Sign in again to see your history.' : 'No history yet.'}
+                                </p>
+                            )}
                         </div>
                     </section>
                 </aside>
