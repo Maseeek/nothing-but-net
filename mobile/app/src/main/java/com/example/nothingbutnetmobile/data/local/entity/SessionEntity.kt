@@ -22,7 +22,11 @@ data class SessionEntity(
     val averageMissAngle: Double,
     val shotAngles: List<Double>,
     val shotsResults: List<Int>,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    // the account it belongs to. null for rows from before this existed
+    val ownerId: String? = null,
+    // recorded on this phone and not on the server yet
+    val pendingSync: Boolean = false
 )
 
 fun SessionEntity.toDomain(): Session {

@@ -11,8 +11,17 @@ sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'src'))
 from cv_core import BasketballTracker
 
 GT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ground_truth.json")
-# Default video dir relative to project root
-VIDEO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Resources", "Videos")
+# The clips that come with the repo
+VIDEO_DIR = os.path.join(os.path.dirname(GT_FILE), "..", "..", "research-cv", "Resources", "Videos")
+
+
+def expected_shots(gt):
+    """The labelled shots in order. None when only the totals are known and the order matters."""
+    if 'sequence' in gt:
+        return gt['sequence']
+    if not gt['makes'] or not gt['misses']:
+        return [1] * gt['makes'] + [0] * gt['misses']
+    return None
 
 def get_click_coordinates(frame, window_name):
     click_x, click_y = -1, -1
@@ -61,7 +70,7 @@ def run_setup(video_dir):
     for video_path in video_files:
         video_key = os.path.basename(video_path)
         
-        if video_key in data:
+        if video_key in {os.path.basename(key) for key in data}:
             print(f"Skipping {video_key} (already setup).")
             continue
             
@@ -122,7 +131,8 @@ def run_test(video_dir):
     print("-" * 85)
     
     for video_filename, gt in data.items():
-        video_path = os.path.join(video_dir, video_filename)
+        # Labels name the clip with or without its folder.
+        video_path = os.path.join(video_dir, os.path.basename(video_filename))
         if not os.path.exists(video_path):
             print(f"Video not found: {video_path}")
             continue
@@ -151,13 +161,16 @@ def run_test(video_dir):
             
         cap.release()
         
-        actual_seq = gt['sequence']
+        actual_seq = expected_shots(gt)
         pred_seq = tracker.shots
         
-        actual_str = "".join(map(str, actual_seq))
+        actual_str = "".join(map(str, actual_seq)) if actual_seq is not None else f"{gt['makes']} of {gt['makes'] + gt['misses']}"
         pred_str = "".join(map(str, pred_seq))
         
-        match = (actual_seq == pred_seq)
+        if actual_seq is not None:
+            match = (actual_seq == pred_seq)
+        else:
+            match = (pred_seq.count(1), pred_seq.count(0)) == (gt['makes'], gt['misses'])
         status = "PASS" if match else "FAIL"
         
         print(f"{video_filename:<40} | {actual_str:<15} | {pred_str:<15} | {status}")
@@ -181,7 +194,5 @@ if __name__ == "__main__":
     
     if args.setup:
         run_setup(args.dir)
-    elif args.test:
-        run_test(args.dir)
     else:
-        parser.print_help()
+        run_test(args.dir)
