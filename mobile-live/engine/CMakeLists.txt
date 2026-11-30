@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.22)
+project(nbn_engine CXX)
+
+add_library(nbn_engine STATIC src/engine.cpp)
+target_include_directories(nbn_engine PUBLIC include)
+target_compile_features(nbn_engine PUBLIC cxx_std_17)
+set_target_properties(nbn_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# -O3 even in debug builds: an unoptimised engine misses the frame budget.
+target_compile_options(nbn_engine PRIVATE -O3 -Wall -Wextra)
+if (NOT ANDROID AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
+    target_compile_options(nbn_engine PRIVATE -march=x86-64-v3)
+endif ()
+
+if (NOT ANDROID)
+    add_executable(nbn_run tools/nbn_run.cpp)
+    target_link_libraries(nbn_run PRIVATE nbn_engine)
+    enable_testing()
+    if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/engine_test.cpp)
+        add_executable(engine_test tests/engine_test.cpp)
+        target_link_libraries(engine_test PRIVATE nbn_engine)
+        add_test(NAME engine_test COMMAND engine_test)
+    endif ()
+endif ()
