@@ -1,0 +1,12 @@
+{
+  "note": "Labels checked by eye, frame by frame. NEAVid2.mp4 is a make: cv_service/tests/ground_truth.json has it as a miss, but the ball goes through the net in frames 27-33 and the .mov of the same clip is labelled a make.",
+  "root": "../../../research-cv/Resources/Videos",
+  "clips": {
+    "NEA VID 1.mp4": {"rim": [1457, 98, 1567, 81], "shots": [1]},
+    "NEAVid2.mp4": {"rim": [1541, 375, 1646, 348], "shots": [1]},
+    "NEAVid3.mp4": {"rim": [1457, 97, 1565, 78], "shots": [1]},
+    "video.mp4": {"rim": [118, 541, 295, 583], "shots": [1]},
+    "NEAVid1.mov": {"rim": [1540, 375, 1645, 350], "shots": [0]},
+    "NEAVid2.mov": {"rim": [1540, 375, 1643, 346], "shots": [1]}
+  }
+}
