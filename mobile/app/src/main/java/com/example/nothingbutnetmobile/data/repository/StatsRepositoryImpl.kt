@@ -4,6 +4,7 @@ import com.example.nothingbutnetmobile.data.local.dao.SessionDao
 import com.example.nothingbutnetmobile.data.local.entity.SessionEntity
 import com.example.nothingbutnetmobile.data.local.entity.toDomain
 import com.example.nothingbutnetmobile.data.remote.AuthApi
+import com.example.nothingbutnetmobile.data.remote.models.SessionData
 import com.example.nothingbutnetmobile.data.remote.models.SessionRequest
 import com.example.nothingbutnetmobile.domain.model.Session
 import com.example.nothingbutnetmobile.domain.model.toEntity
@@ -11,6 +12,8 @@ import com.example.nothingbutnetmobile.domain.model.calculateLongestStreak
 import com.example.nothingbutnetmobile.domain.repository.AuthRepository
 import com.example.nothingbutnetmobile.domain.repository.StatsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
 import java.util.*
@@ -26,11 +29,11 @@ class StatsRepositoryImpl @Inject constructor(
 ) : StatsRepository {
 
     override fun getLatestSession(): Flow<Session?> {
-        return sessionDao.getLatestSession().map { it?.toDomain() }
+        return flow { emitAll(sessionDao.getLatestSession(authRepository.getUserId())) }.map { it?.toDomain() }
     }
 
     override fun getAllSessions(): Flow<List<Session>> {
-        return sessionDao.getAllSessions().map { entities ->
+        return flow { emitAll(sessionDao.getAllSessions(authRepository.getUserId())) }.map { entities ->
             entities.map { it.toDomain() }
         }
     }
@@ -40,7 +43,7 @@ class StatsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveSession(session: Session) {
-        sessionDao.insertSession(session.toEntity())
+        sessionDao.insertSession(session.toEntity().copy(ownerId = authRepository.getUserId(), pendingSync = true))
     }
 
     override suspend fun seedDatabase() {
@@ -54,41 +57,58 @@ class StatsRepositoryImpl @Inject constructor(
     override suspend fun syncWithServer(): Result<Unit> {
         return try {
             val userId = authRepository.getUserId() ?: return Result.failure(Exception("User not logged in"))
-            val response = authApi.getSessions(userId)
-            
-            if (response.isSuccessful) {
-                val sessionsData = response.body() ?: emptyList()
-                val sessionEntities = sessionsData.map { sessionData ->
-                    val timestamp = parseServerDate(sessionData.sessionDate)
-                    val rawTotal = sessionData.totalShots ?: 0
-                    val computedTotalShots = if (rawTotal > 0) rawTotal else (sessionData.makes + sessionData.misses)
-                    val results = sessionData.shotsResults ?: emptyList()
-                    val rawStreak = sessionData.longestStreak ?: 0
-                    val computedStreak = if (rawStreak > 0) rawStreak else calculateLongestStreak(results)
-                    SessionEntity(
-                        totalShots = computedTotalShots,
-                        makes = sessionData.makes,
-                        misses = sessionData.misses,
-                        fgPercentage = sessionData.fgPercentage ?: 0.0,
-                        longestStreak = computedStreak,
-                        averageAngle = sessionData.averageAngle ?: 0.0,
-                        averageMakeAngle = sessionData.averageMakeAngle ?: 0.0,
-                        averageMissAngle = sessionData.averageMissAngle ?: 0.0,
-                        shotAngles = sessionData.shotAngles ?: emptyList(),
-                        shotsResults = results,
-                        timestamp = timestamp
-                    )
-                }
-                sessionDao.replaceAllSessions(sessionEntities)
+            var response = authApi.getSessions(userId)
+            if (!response.isSuccessful) return Result.failure(Exception("Sync failed: ${response.message()}"))
 
-                Result.success(Unit)
-            } else {
-                Result.failure(Exception("Sync failed: ${response.message()}"))
+            val pending = sessionDao.getPending(userId)
+            if (pending.isNotEmpty()) {
+                // an upload whose answer got lost is already there
+                val unclaimed = response.body().orEmpty().toMutableList()
+                for (local in pending) {
+                    val copy = unclaimed.firstOrNull { it.isCopyOf(local) }
+                    if (copy != null) {
+                        unclaimed.remove(copy)
+                        sessionDao.markSynced(local.timestamp, userId)
+                    } else {
+                        pushSessionToServer(local.toDomain())
+                    }
+                }
+                // ask again, so that what was just sent is in the list that replaces the local one
+                response = authApi.getSessions(userId)
+                if (!response.isSuccessful) return Result.failure(Exception("Sync failed: ${response.message()}"))
             }
+
+            sessionDao.replaceSyncedSessions(response.body().orEmpty().map { it.toEntity(userId) })
+            Result.success(Unit)
         } catch (e: Exception) {
             Log.e("StatsRepository", "Sync error", e)
             Result.failure(e)
         }
+    }
+
+    private fun SessionData.isCopyOf(local: SessionEntity): Boolean {
+        val results = shotsResults.orEmpty()
+        return results.isNotEmpty() && results == local.shotsResults && shotAngles.orEmpty() == local.shotAngles
+    }
+
+    private fun SessionData.toEntity(userId: String): SessionEntity {
+        val results = shotsResults ?: emptyList()
+        val rawTotal = totalShots ?: 0
+        val rawStreak = longestStreak ?: 0
+        return SessionEntity(
+            totalShots = if (rawTotal > 0) rawTotal else (makes + misses),
+            makes = makes,
+            misses = misses,
+            fgPercentage = fgPercentage ?: 0.0,
+            longestStreak = if (rawStreak > 0) rawStreak else calculateLongestStreak(results),
+            averageAngle = averageAngle ?: 0.0,
+            averageMakeAngle = averageMakeAngle ?: 0.0,
+            averageMissAngle = averageMissAngle ?: 0.0,
+            shotAngles = shotAngles ?: emptyList(),
+            shotsResults = results,
+            timestamp = parseServerDate(sessionDate),
+            ownerId = userId
+        )
     }
 
     private fun parseServerDate(dateStr: String?): Long {
@@ -145,6 +165,7 @@ class StatsRepositoryImpl @Inject constructor(
             
             val response = authApi.saveSession(request)
             if (response.isSuccessful) {
+                userId?.let { sessionDao.markSynced(session.timestamp, it) }
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("Push failed: ${response.message()}"))
