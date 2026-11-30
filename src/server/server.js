@@ -15,6 +15,7 @@ import {
 import { errorHandler } from './middleware/errorHandler.js';
 import { requireAuthSession, requireOwnUserId, requireSessionOwner, signToken, userForToken } from './middleware/auth.js';
 import { clientIp } from './clientIp.js';
+import { longestStreak } from './streak.js';
 
 
 dotenv.config();
@@ -258,7 +259,7 @@ app.post('/api/session', sessionValidation, requireSessionOwner, async (req, res
         const session = new Session({
             userId, 
             ip: !userId ? clientIp(req) : undefined,
-            makes, misses, longest_streak, average_angle, average_make_angle,
+            makes, misses, longestStreak: longest_streak, average_angle, average_make_angle,
             average_miss_angle, fg_percentage, shot_angles, shots_results, total_shots, sessionDate: new Date()
         });
         await session.save();
@@ -286,12 +287,12 @@ app.get('/api/longest-streak/:userId', requireAuthSession, requireOwnUserId, asy
     try {
         const { userId } = req.params;
 
-        const sessions = await Session.find({ userId }).sort({ longestStreak: -1 }).limit(1).lean();
+        const sessions = await Session.find({ userId }).select('longestStreak shots_results').lean();
         if (!sessions.length) {
             return res.status(404).json({ error: 'No sessions found for this user' });
         }
 
-        res.json({ longestStreak: sessions[0].longestStreak });
+        res.json({ longestStreak: Math.max(...sessions.map(longestStreak)) });
     } catch (err) {
         next(err);
     }
@@ -302,11 +303,15 @@ app.get('/api/sessions/:userId', requireAuthSession, requireOwnUserId, async (re
         const { userId } = req.params;
 
         const sessions = await Session.find({ userId })
-            .select('sessionDate makes misses longest_streak fg_percentage shot_angles shots_results average_angle average_make_angle average_miss_angle total_shots')
+            .select('sessionDate makes misses longestStreak fg_percentage shot_angles shots_results average_angle average_make_angle average_miss_angle total_shots')
             .sort({ sessionDate: -1 })
             .lean();
 
-        res.json(sessions); // Returns [] if no sessions — empty state, not an error
+        // The web reads both names and the apps read longest_streak.
+        res.json(sessions.map((session) => {
+            const streak = longestStreak(session);
+            return { ...session, longestStreak: streak, longest_streak: streak };
+        })); // Returns [] if no sessions — empty state, not an error
     } catch (err) {
         next(err);
     }
@@ -671,6 +676,25 @@ app.post('/api/webhook', async (req, res, next) => {
         } catch (error) {
             // Not a 200, so that Stripe sends the event again.
             console.error('Error updating user status from webhook:', error);
+            return res.status(500).send('Could not update the user');
+        }
+    }
+
+    // The subscription has ended, after a cancellation or unpaid invoices.
+    if (event.type === 'customer.subscription.deleted') {
+        const { customer } = event.data.object;
+        try {
+            // Every checkout makes a new customer, so this is only the one that paid for the current plan.
+            const user = typeof customer === 'string' && customer ? await User.findOne({ stripeCustomerId: customer }) : null;
+            if (user) {
+                user.isPro = false;
+                user.subscriptionPlan = 'free';
+                user.stripeCustomerId = null;
+                await user.save();
+                console.log(`Subscription of ${user.username} ended.`);
+            }
+        } catch (error) {
+            console.error('Error ending a subscription from webhook:', error);
             return res.status(500).send('Could not update the user');
         }
     }

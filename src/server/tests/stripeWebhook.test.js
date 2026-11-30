@@ -76,6 +76,25 @@ test('only paid checkouts made by this server count', async () => {
     assert.equal(saves, 0);
 });
 
+const ended = (customer) => ({ id: 'evt_2', object: 'event', type: 'customer.subscription.deleted', data: { object: { customer } } });
+
+test('the plan ends with its subscription', async (t) => {
+    const find = t.mock.method(server.User, 'findOne', async ({ stripeCustomerId }) => stripeCustomerId === alice.stripeCustomerId ? alice : null);
+    await send(checkout());
+    assert.equal((await send(ended('cus_old'))).status, 200);
+    assert.equal(alice.subscriptionPlan, 'standard');
+    assert.equal((await send(ended('cus_1'), { secret: 'whsec_another' })).status, 400);
+    assert.equal(alice.subscriptionPlan, 'standard');
+    assert.equal((await send(ended('cus_1'))).status, 200);
+    assert.equal(alice.subscriptionPlan, 'free');
+    assert.equal(alice.isPro, false);
+
+    // Everybody who never paid has no customer, so an event without one must not match them.
+    const before = find.mock.callCount();
+    for (const none of [null, undefined, '', {}, { id: 'cus_1' }]) assert.equal((await send(ended(none))).status, 200);
+    assert.equal(find.mock.callCount(), before);
+});
+
 test('a database problem asks Stripe to send the event again', async (t) => {
     t.mock.method(alice, 'save', async () => { throw new Error('down'); });
     assert.equal((await send(checkout())).status, 500);

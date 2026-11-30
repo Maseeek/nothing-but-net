@@ -3,6 +3,11 @@ export const errorHandler = (err, req, res, next) => {
 
     let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
 
+    // A body that cannot be read is the sender's mistake. These errors say so with `expose`.
+    if (err.expose && err.status >= 400 && err.status < 500) {
+        return res.status(err.status).json({ error: 'Bad Request', message: err.message });
+    }
+
     // Handle JWT specific errors
     if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
         statusCode = 401;
