@@ -221,6 +221,8 @@ class SyncTest {
         server.enqueue(json("""{"token":"${token()}"}"""))
         assertTrue(runBlocking { auth.signIn(" tester ", "pw") }.isSuccess)
         assertEquals(USER, auth.account?.userId)
-        assertTrue(server.takeRequest().body.readUtf8().contains("\"username\":\"tester\""))
+        val body = apiGson.fromJson(server.takeRequest().body.readUtf8(), Map::class.java)
+        // The server gives phones a longer token when they say what they are.
+        assertEquals(mapOf("username" to "tester", "password" to "pw", "client" to "mobile"), body)
     }
 }

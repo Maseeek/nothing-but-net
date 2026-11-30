@@ -11,7 +11,8 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 
-data class LoginRequest(val username: String, val password: String)
+/** [client] asks for a token that lasts 30 days instead of the web's hour, so syncing keeps working. */
+data class LoginRequest(val username: String, val password: String, val client: String = "mobile")
 data class RegisterRequest(val username: String, val email: String, val password: String)
 data class AuthResponse(val token: String?, val error: String?, val message: String?)
 
