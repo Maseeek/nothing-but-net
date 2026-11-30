@@ -96,6 +96,10 @@ VITE_ANALYSIS_API_URL=http://localhost:5000
    FRONTEND_URL=https://your-frontend-domain.com
    ```
 
+   `JWT_SECRET` has to be a real random value (`openssl rand -hex 32`). With `NODE_ENV=production` the server does not
+   start when it is missing or still an example value. If the API also runs as a Vercel function (`vercel.json` sends
+   `/api/*` to `api/index.js`), set the same `JWT_SECRET` in the Vercel project.
+
 2. Start the server:
    ```bash
    node src/server/server.js

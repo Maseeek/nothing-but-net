@@ -1,7 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'secret';
+import { JWT_SECRET } from '../jwtSecret.js';
 
 export const requireAuthSession = async (req, res, next) => {
     let userId;
@@ -12,9 +11,7 @@ export const requireAuthSession = async (req, res, next) => {
         }
 
         const token = authHeader.split(' ')[1];
-        // Read secret at runtime to ensure dotenv is loaded
-        const secret = process.env.JWT_SECRET || 'secret';
-        userId = jwt.verify(token, secret).userId;
+        userId = jwt.verify(token, JWT_SECRET).userId;
     } catch (err) {
         if (err.name === 'TokenExpiredError') {
             return res.status(401).json({ error: 'Unauthorized: Token expired' });

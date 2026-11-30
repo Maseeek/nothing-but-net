@@ -15,6 +15,7 @@ import {
 } from './middleware/validation.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requireAuthSession, requireOwnUserId, requireSessionOwner } from './middleware/auth.js';
+import { JWT_SECRET } from './jwtSecret.js';
 
 
 dotenv.config();
@@ -36,7 +37,6 @@ const PLAN_LIMITS = {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'secret';
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 
 // MongoDB Connection
