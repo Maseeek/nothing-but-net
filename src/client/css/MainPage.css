@@ -496,7 +496,7 @@
     box-sizing: border-box;
 }
 
-.sign-in-popup {
+.popup-content.sign-in-popup {
     display: flex;
     flex-direction: column;
     gap: 1.5rem;

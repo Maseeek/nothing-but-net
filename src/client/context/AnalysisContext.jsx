@@ -41,6 +41,8 @@ export const AnalysisProvider = ({ children }) => {
     const navigate = useNavigate();
 
     const startAnalysis = async (videoFile, hoopLeft, hoopRight, showAngle) => {
+        const startedBy = getCurrentUser();
+
         // Enforce Count Limit
         if (usage.remaining <= 0) {
             setLimitDetails({ 
@@ -78,7 +80,6 @@ export const AnalysisProvider = ({ children }) => {
         setResult(null);
         setUploadProgress(0);
         setShowSignInPopup(false);
-        const startedBy = getCurrentUser();
 
         try {
             const formData = new FormData();
