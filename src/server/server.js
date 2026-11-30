@@ -497,7 +497,7 @@ app.post('/api/verify-email', async (req, res, next) => {
     try {
         const { token } = req.body;
 
-        if (!token) {
+        if (typeof token !== 'string' || !token) {
             return res.status(400).json({ error: 'Verification token is missing.' });
         }
 
