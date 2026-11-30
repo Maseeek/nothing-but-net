@@ -39,6 +39,11 @@ const userSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    // Raised when the password changes. Tokens carry the value they were made with.
+    tokenVersion: {
+        type: Number,
+        default: 0
+    },
     isPro: {
         type: Boolean,
         default: false
