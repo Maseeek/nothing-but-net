@@ -4,7 +4,9 @@ import com.google.gson.annotations.SerializedName
 
 data class LoginRequest(
     val username: String,
-    val password: String
+    val password: String,
+    // asks for a token that lasts 30 days instead of the web's hour
+    val client: String = "mobile"
 )
 
 data class RegisterRequest(

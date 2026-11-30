@@ -192,7 +192,7 @@ app.post('/api/register', registerValidation, async (req, res) => {
 
 app.post('/api/login', loginValidation, async (req, res, next) => {
     try {
-        const { username, password } = req.body;
+        const { username, password, client } = req.body;
         console.log(`[Login] Request received for user: ${username}`);
 
         // Convert input username to lowercase to match registration
@@ -211,6 +211,9 @@ app.post('/api/login', loginValidation, async (req, res, next) => {
 
         console.log(`[Login] Successful login for: ${lowerCaseUsername}`);
 
+        // The phone apps stay signed in for longer. Nothing else depends on the client.
+        const expiresIn = client === 'mobile' ? '30d' : '1h';
+
         const token = jwt.sign(
             { 
                 userId: user._id, 
@@ -221,7 +224,7 @@ app.post('/api/login', loginValidation, async (req, res, next) => {
                 subscriptionPlan: user.subscriptionPlan
             },
             JWT_SECRET,
-            { expiresIn: '1h' }
+            { expiresIn }
         );
         res.json({ token });
 
