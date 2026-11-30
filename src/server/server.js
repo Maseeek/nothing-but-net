@@ -14,7 +14,7 @@ import {
     emailValidation
 } from './middleware/validation.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import { requireAuthSession } from './middleware/auth.js';
+import { requireAuthSession, requireOwnUserId, requireSessionOwner } from './middleware/auth.js';
 
 
 dotenv.config();
@@ -252,10 +252,11 @@ app.get('/api/profile', async (req, res, next) => {
     }
 });
 
-app.post('/api/session', sessionValidation, async (req, res, next) => {
+app.post('/api/session', sessionValidation, requireSessionOwner, async (req, res, next) => {
     try {
+        const userId = req.user?._id; // undefined for guests
         const {
-            userId, makes, misses, longest_streak, average_angle, average_make_angle,
+            makes, misses, longest_streak, average_angle, average_make_angle,
             average_miss_angle, fg_percentage, shot_angles, shots_results, total_shots
         } = req.body;
 
@@ -290,7 +291,7 @@ app.post('/api/session', sessionValidation, async (req, res, next) => {
     }
 });
 
-app.get('/api/longest-streak/:userId', async (req, res, next) => {
+app.get('/api/longest-streak/:userId', requireAuthSession, requireOwnUserId, async (req, res, next) => {
     try {
         const { userId } = req.params;
 
@@ -305,7 +306,7 @@ app.get('/api/longest-streak/:userId', async (req, res, next) => {
     }
 });
 
-app.get('/api/sessions/:userId', async (req, res, next) => {
+app.get('/api/sessions/:userId', requireAuthSession, requireOwnUserId, async (req, res, next) => {
     try {
         const { userId } = req.params;
 
@@ -319,7 +320,7 @@ app.get('/api/sessions/:userId', async (req, res, next) => {
         next(err);
     }
 });
-app.get('/api/field-goal-percentage/:userId', async (req, res, next) => {
+app.get('/api/field-goal-percentage/:userId', requireAuthSession, requireOwnUserId, async (req, res, next) => {
     try {
         const { userId } = req.params;
 

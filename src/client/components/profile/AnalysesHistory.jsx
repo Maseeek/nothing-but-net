@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler } from 'chart.js';
 import { Line, Doughnut } from 'react-chartjs-2';
 import { getCurrentUser } from '../../js/auth.js';
+import { sendPendingSessions } from '../../js/videoProcessing.js';
 import { API_BASE_URL } from '../../config.js';
 import Loading from '../Loading.jsx';
 import LiquidGlassGraph from './LiquidGlassGraph.jsx';
@@ -31,6 +32,9 @@ const AnalysesHistory = () => {
                     setLoading(false);
                     return;
                 }
+
+                // Signing in leads here, so this is where kept sessions reach the account.
+                await sendPendingSessions();
 
                 const response = await fetch(`${API_BASE_URL}/api/sessions/${userId}`, {
                     headers: {

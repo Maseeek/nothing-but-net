@@ -5,6 +5,7 @@ import { getCurrentUser } from '../js/auth';
 import AnalysisCompletePopup from '../components/AnalysisCompletePopup';
 import AnalysisProcessingPopup from '../components/AnalysisProcessingPopup';
 import LimitExceededModal from '../components/LimitExceededModal';
+import SignInToSavePopup from '../components/SignInToSavePopup';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import useEntitlements from '../hooks/useEntitlements';
@@ -32,6 +33,7 @@ export const AnalysisProvider = ({ children }) => {
     const [showProcessingPopup, setShowProcessingPopup] = useState(false);
     const [showCompletePopup, setShowCompletePopup] = useState(false);
     const [showLimitModal, setShowLimitModal] = useState(false);
+    const [showSignInPopup, setShowSignInPopup] = useState(false);
     const [limitDetails, setLimitDetails] = useState({ planName: '', maxDuration: 0, actualDuration: 0, isGuest: true });
     const [uploadProgress, setUploadProgress] = useState(0);
     const { limits, usage, refresh: refreshEntitlements } = useEntitlements();
@@ -75,6 +77,8 @@ export const AnalysisProvider = ({ children }) => {
         setError(null);
         setResult(null);
         setUploadProgress(0);
+        setShowSignInPopup(false);
+        const startedBy = getCurrentUser();
 
         try {
             const formData = new FormData();
@@ -106,8 +110,9 @@ export const AnalysisProvider = ({ children }) => {
                 sessionStorage.setItem("analysisResults", JSON.stringify(data.data));
 
                 // Send session data
-                await sendSessionData(data.data);
-                
+                const saved = await sendSessionData(data.data, startedBy);
+                if (saved === 'sign-in') setShowSignInPopup(true);
+
                 // Refresh entitlements after successful analysis
                 refreshEntitlements();
             } else {
@@ -136,6 +141,13 @@ export const AnalysisProvider = ({ children }) => {
         navigate('/results');
     };
 
+    const handleSignIn = () => {
+        setShowCompletePopup(false);
+        setShowProcessingPopup(false);
+        setShowSignInPopup(false);
+        navigate('/login');
+    };
+
     return (
         <AnalysisContext.Provider value={{ startAnalysis, status, error, result, uploadProgress }}>
             {children}
@@ -149,6 +161,12 @@ export const AnalysisProvider = ({ children }) => {
                 <AnalysisCompletePopup
                     onDismiss={handleDismissComplete}
                     onViewResults={handleViewResults}
+                />
+            )}
+            {showSignInPopup && (
+                <SignInToSavePopup
+                    onDismiss={() => setShowSignInPopup(false)}
+                    onSignIn={handleSignIn}
                 />
             )}
             {showLimitModal && (
