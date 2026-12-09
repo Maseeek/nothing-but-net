@@ -44,12 +44,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,7 +64,7 @@ import com.nothingbutnet.live.ui.theme.Ember
 import com.nothingbutnet.live.ui.theme.EmberDeep
 import com.nothingbutnet.live.ui.theme.EmberLight
 import com.nothingbutnet.live.ui.theme.Gold
-import com.nothingbutnet.live.ui.theme.Inter
+import com.nothingbutnet.live.ui.theme.CalSans
 import com.nothingbutnet.live.ui.theme.Night
 import com.nothingbutnet.live.ui.theme.Silver
 import com.nothingbutnet.live.ui.theme.Smoke
@@ -115,7 +117,7 @@ fun ShotStrip(shots: List<Shot>, modifier: Modifier = Modifier, mark: Dp = 9.dp,
 @Composable
 fun ShotGrid(shots: List<Shot>, selected: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val number = remember { TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, fontFeatureSettings = "tnum") }
+    val number = remember { TextStyle(fontFamily = CalSans, fontSize = 13.sp, letterSpacing = 0.2.sp, fontFeatureSettings = "tnum") }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // As many columns as fit at a comfortable size, spread across the whole width like a calendar.
         val columns = maxOf(5, (maxWidth / 52.dp).toInt())
@@ -261,8 +263,8 @@ fun RollingNumber(value: Int, style: TextStyle, color: Color, modifier: Modifier
 @Composable
 fun TrendChart(values: List<Double>, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val label = remember { TextStyle(fontFamily = Inter, fontSize = 10.sp, color = Smoke, fontFeatureSettings = "tnum") }
-    val value = remember { TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Chalk, fontFeatureSettings = "tnum") }
+    val label = remember { TextStyle(fontFamily = CalSans, fontSize = 10.sp, letterSpacing = 0.3.sp, color = Smoke, fontFeatureSettings = "tnum") }
+    val value = remember { TextStyle(fontFamily = CalSans, fontSize = 12.sp, letterSpacing = 0.2.sp, color = Chalk, fontFeatureSettings = "tnum") }
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(1000, delayMillis = 250, easing = EaseOut)) }
     Canvas(
@@ -364,7 +366,7 @@ private fun smooth(points: List<Offset>): Path {
 @Composable
 fun AngleChart(shots: List<Shot>, target: Int, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val label = remember { TextStyle(fontFamily = Inter, fontSize = 11.sp, color = Smoke) }
+    val label = remember { TextStyle(fontFamily = CalSans, fontSize = 11.sp, letterSpacing = 0.3.sp, color = Smoke) }
     val measured = shots.filter { it.releaseDeg > 0 }
     Canvas(
         modifier
@@ -394,7 +396,7 @@ fun AngleChart(shots: List<Shot>, target: Int, modifier: Modifier = Modifier) {
             drawText(text, topLeft = Offset(x(tick.toDouble()) - text.size.width / 2, size.height - text.size.height))
             tick += 10
         }
-        val heading = measurer.measure("Target $target°", label.copy(color = EmberLight, fontWeight = FontWeight.SemiBold))
+        val heading = measurer.measure("Target $target°", label.copy(color = EmberLight))
         drawText(heading, topLeft = Offset((x(target.toDouble()) - heading.size.width / 2).coerceIn(0f, size.width - heading.size.width), 0f))
         // Stack marks that would overlap, making them smaller when a stack would not fit.
         fun stack(r: Float): Map<Pair<Boolean, Int>, List<Shot>> =
@@ -413,17 +415,35 @@ fun AngleChart(shots: List<Shot>, target: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** A percentage set like the website's .metric-value: big number, smaller ember sign. */
+/**
+ * A percentage with a small sign level with the top of the digits, like a unit. With [hang] the sign
+ * sits just outside the measured width, so in a centred layout the digits alone are centred.
+ */
 @Composable
-fun PercentText(value: Int, size: Int, modifier: Modifier = Modifier, rolling: Boolean = false) {
-    Row(modifier.clearAndSetSemantics { contentDescription = "$value percent" }, verticalAlignment = Alignment.Bottom) {
-        val style = com.nothingbutnet.live.ui.theme.scoreboard(size)
-        if (rolling) RollingNumber(value, style, Chalk) else Text("$value", style = style, color = Chalk)
-        Text(
-            "%",
-            Modifier.padding(start = (size * 0.03f).dp, bottom = (size * 0.1f).dp),
-            style = com.nothingbutnet.live.ui.theme.scoreboard((size * 0.42f).roundToInt()),
-            color = EmberLight,
-        )
+fun PercentText(value: Int, size: Int, modifier: Modifier = Modifier, rolling: Boolean = false, hang: Boolean = false) {
+    val signSize = (size * 0.42f).roundToInt().coerceAtLeast(13)
+    Layout(
+        content = {
+            val style = com.nothingbutnet.live.ui.theme.scoreboard(size)
+            if (rolling) RollingNumber(value, style, Chalk) else Text("$value", style = style, color = Chalk)
+            Text("%", style = com.nothingbutnet.live.ui.theme.scoreboard(signSize), color = EmberLight)
+        },
+        modifier = modifier.clearAndSetSemantics { contentDescription = "$value percent" },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val digits = measurables[0].measure(loose)
+        val sign = measurables[1].measure(loose)
+        fun baseline(p: androidx.compose.ui.layout.Placeable) =
+            p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: (p.height * 0.8f).roundToInt()
+        // Lines up the top of the sign with the top of the digits, which stand one cap height tall.
+        val signY = (baseline(digits) - CapHeight * size.sp.toPx()) - (baseline(sign) - CapHeight * signSize.sp.toPx())
+        // No gap: the glyphs' own side bearings already leave enough.
+        layout(digits.width + if (hang) 0 else sign.width, digits.height) {
+            digits.place(0, 0)
+            sign.place(digits.width, signY.roundToInt())
+        }
     }
 }
+
+/** Cal Sans digits and capitals stand 0.72 em tall. */
+private const val CapHeight = 0.72f

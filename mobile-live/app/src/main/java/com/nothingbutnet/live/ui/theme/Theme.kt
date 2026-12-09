@@ -55,16 +55,16 @@ val Down = Color(0xFFF87171)
 /** Glass dense enough to read over a live camera picture, dark enough not to look muddy on it. */
 val CameraGlass = Color(0xC40A0914)
 
-val CalSans = FontFamily(Font(R.font.calsans_regular, FontWeight.Normal))
+/**
+ * Cal Sans for everything, headings and text alike. It has a single weight, so every weight a style
+ * asks for points at the same file: Android would otherwise smear a fake bold over it.
+ */
+val CalSans = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { Font(R.font.calsans_regular, it) },
+)
 
 /** Cal Sans cut at its largest optical size, for numbers and headlines. */
 val CalSansDisplay = FontFamily(Font(R.font.calsans_display, FontWeight.Normal))
-
-val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-)
 
 /** Big numbers, as .metric-value on the website. Tabular, so digits do not shift as the score changes. */
 fun scoreboard(size: Int) = TextStyle(
@@ -77,8 +77,7 @@ fun scoreboard(size: Int) = TextStyle(
 
 /** .metric-label: small capitals spaced wide. */
 val Eyebrow = TextStyle(
-    fontFamily = Inter,
-    fontWeight = FontWeight.SemiBold,
+    fontFamily = CalSans,
     fontSize = 11.sp,
     lineHeight = 14.sp,
     letterSpacing = 1.8.sp,
@@ -90,11 +89,12 @@ private val type = Typography(
     headlineLarge = TextStyle(fontFamily = CalSansDisplay, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.4).sp),
     headlineMedium = TextStyle(fontFamily = CalSans, fontSize = 27.sp, lineHeight = 32.sp, letterSpacing = (-0.4).sp),
     titleLarge = TextStyle(fontFamily = CalSans, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
-    titleMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = (-0.1).sp),
-    bodyLarge = TextStyle(fontFamily = Inter, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = Inter, fontSize = 14.sp, lineHeight = 21.sp),
+    // Cal Sans is drawn tight for headlines, so the small sizes get a little air between letters.
+    titleMedium = TextStyle(fontFamily = CalSans, fontSize = 16.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontFamily = CalSans, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp),
+    bodyMedium = TextStyle(fontFamily = CalSans, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.15.sp),
     labelLarge = TextStyle(fontFamily = CalSans, fontSize = 17.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    labelMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
+    labelMedium = TextStyle(fontFamily = CalSans, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.2.sp),
 )
 
 private val colors = darkColorScheme(

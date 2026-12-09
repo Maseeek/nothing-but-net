@@ -81,4 +81,4 @@ app/src/main/java/com/nothingbutnet/live/
 └── ui/                     home, live, session, settings, sign-in
 ```
 
-The interface follows the website's "Liquid Glass & Ember" design (`DESIGN_SYSTEM.md`): glass panels over a slow ember background, Cal Sans for headings and numbers, Inter for text. Both fonts are the website's, cut down to Latin, under the licences in `licenses/`.
+The interface follows the website's "Liquid Glass & Ember" design (`DESIGN_SYSTEM.md`): glass panels over a slow ember background, with Cal Sans for all text. The font is the website's heading font, cut down to Latin, under the licence in `licenses/`.

@@ -297,7 +297,7 @@ private fun Hero(session: Session, animate: Boolean, modifier: Modifier) {
         TickDial(sweep, Modifier.size(260.dp), ticks = 50, length = 14.dp)
         Column(Modifier.padding(top = 78.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Eyebrow("Field goal")
-            PercentText((sweep.value * 100).roundToInt(), 72, Modifier.padding(top = 4.dp))
+            PercentText((sweep.value * 100).roundToInt(), 72, Modifier.padding(top = 4.dp), hang = true)
         }
     }
 }

@@ -214,6 +214,17 @@ class LiveViewModel @Inject constructor(
 
     fun adjustRim() = _state.update { it.copy(stage = Stage.AIM, cameraMoved = false) }
 
+    /**
+     * Swaps between the back and front cameras. The rim goes until the new camera's first frame puts
+     * it back in the middle: the old position means nothing in a different picture.
+     */
+    fun flipCamera() {
+        settings.update { it.copy(frontCamera = !it.frontCamera) }
+        aimingLeft = null
+        closeUp = null
+        _state.update { it.copy(stage = Stage.AIM, imageW = 0, imageH = 0, rim = null, cameraMoved = false) }
+    }
+
     fun dismissCameraMoved() = _state.update { it.copy(cameraMoved = false) }
 
     /** The engine called the last shot wrong. */

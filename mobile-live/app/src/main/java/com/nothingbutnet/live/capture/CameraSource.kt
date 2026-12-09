@@ -31,8 +31,11 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * The back camera. The preview goes straight to the screen, and the luma plane of every analysis
- * frame goes to [onFrame] without being copied.
+ * The back or front camera. The preview goes straight to the screen, and the luma plane of every
+ * analysis frame goes to [onFrame] without being copied.
+ *
+ * Analysis frames from the front camera are not mirrored, but its preview is, like a mirror. Anything
+ * drawn over the preview in image coordinates has to be flipped to match.
  */
 class CameraSource(private val context: Context, private val onFrame: (LumaFrame) -> Unit) : AutoCloseable {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { task ->
@@ -50,12 +53,12 @@ class CameraSource(private val context: Context, private val onFrame: (LumaFrame
 
     @OptIn(ExperimentalCamera2Interop::class)
     @SuppressLint("UnsafeOptInUsageError")
-    suspend fun start(owner: LifecycleOwner, view: PreviewView) {
+    suspend fun start(owner: LifecycleOwner, view: PreviewView, front: Boolean) {
         val provider = ProcessCameraProvider.awaitInstance(context)
         this.provider = provider
         this.view = view
-        val selector = CameraSelector.DEFAULT_BACK_CAMERA
-        if (!provider.hasCamera(selector)) throw IllegalStateException("This phone has no back camera.")
+        val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        if (!provider.hasCamera(selector)) throw IllegalStateException("This phone has no ${if (front) "front" else "back"} camera.")
 
         // 60 fps when the camera can hold it: twice the points on every arc, half the motion blur.
         val ranges = provider.getCameraInfo(selector).supportedFrameRateRanges

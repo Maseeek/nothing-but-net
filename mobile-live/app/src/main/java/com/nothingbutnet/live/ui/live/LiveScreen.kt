@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -134,6 +135,11 @@ fun LiveScreen(onClose: () -> Unit, onFinished: (Long) -> Unit, viewModel: LiveV
     var size by remember { mutableStateOf(IntSize.Zero) }
     var camera by remember { mutableStateOf<CameraSource?>(null) }
     val placement = Placement.of(state.imageW, state.imageH, size.width, size.height, fill = !state.isClip)
+    val front = settings.frontCamera && !state.isClip
+    val hasFront = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT) }
+    // The front camera's preview is mirrored and its frames are not, so the drawing over it is flipped
+    // to match. Touches on the rings are flipped back by the same layer.
+    val mirror = if (front) Modifier.graphicsLayer { scaleX = -1f } else Modifier
 
     val say = rememberVoice(settings.voice)
     var flash by remember { mutableStateOf<Shot?>(null) }
@@ -165,7 +171,16 @@ fun LiveScreen(onClose: () -> Unit, onFinished: (Long) -> Unit, viewModel: LiveV
 
     Box(Modifier.fillMaxSize().background(Canvas).onSizeChanged { size = it }) {
         if (state.isClip) ClipPicture(viewModel)
-        else CameraPicture(viewModel, onReady = { camera = it }, onError = { cameraError = it })
+        else CameraPicture(
+            viewModel,
+            front,
+            onReady = { camera = it },
+            onError = { message ->
+                cameraError = message
+                // So the next session opens the camera that works rather than failing the same way.
+                if (front) viewModel.settings.update { it.copy(frontCamera = false) }
+            },
+        )
 
         // Keeps the controls readable over a bright sky at the top and a bright floor at the bottom.
         Box(
@@ -175,9 +190,9 @@ fun LiveScreen(onClose: () -> Unit, onFinished: (Long) -> Unit, viewModel: LiveV
         )
 
 
-        if (state.stage != Stage.AIM) TrackingOverlay(viewModel, placement, state.rim, Modifier.fillMaxSize())
+        if (state.stage != Stage.AIM) TrackingOverlay(viewModel, placement, state.rim, Modifier.fillMaxSize().then(mirror))
         if (state.stage == Stage.AIM && state.rim != null && size != IntSize.Zero) {
-            RimAimer(state.rim!!, placement, size, { viewModel.closeUp }, viewModel::aim, viewModel::moveRim, Modifier.fillMaxSize())
+            RimAimer(state.rim!!, placement, size, { viewModel.closeUp }, viewModel::aim, viewModel::moveRim, Modifier.fillMaxSize().then(mirror))
         }
         VerdictFlash(flash)
 
@@ -190,10 +205,13 @@ fun LiveScreen(onClose: () -> Unit, onFinished: (Long) -> Unit, viewModel: LiveV
                     onClose = { if (state.shots.isNotEmpty()) end() else onClose() },
                     onStart = {
                         state.rim?.let { rim ->
-                            camera?.lockOn(placement.x((rim.leftX + rim.rightX) / 2), placement.y((rim.leftY + rim.rightY) / 2))
+                            val x = placement.x((rim.leftX + rim.rightX) / 2)
+                            camera?.lockOn(if (front) size.width - x else x, placement.y((rim.leftY + rim.rightY) / 2))
                         }
                         viewModel.start()
                     },
+                    front = front,
+                    onFlipCamera = if (!state.isClip && hasFront) viewModel::flipCamera else null,
                 )
                 else -> Hud(
                     state = state,
@@ -215,16 +233,16 @@ fun LiveScreen(onClose: () -> Unit, onFinished: (Long) -> Unit, viewModel: LiveV
 }
 
 @Composable
-private fun CameraPicture(viewModel: LiveViewModel, onReady: (CameraSource) -> Unit, onError: (String) -> Unit) {
+private fun CameraPicture(viewModel: LiveViewModel, front: Boolean, onReady: (CameraSource) -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = LocalView.current
     val preview = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val source = remember { CameraSource(context.applicationContext, viewModel::onCameraFrame) }
     DisposableEffect(source) { onDispose { source.close() } }
-    LaunchedEffect(source) {
+    LaunchedEffect(source, front) {
         try {
-            source.start(owner, preview)
+            source.start(owner, preview, front)
             onReady(source)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -255,8 +273,23 @@ private fun ClipPicture(viewModel: LiveViewModel) {
 }
 
 @Composable
-internal fun BoxScope.AimPanel(state: LiveState, onClose: () -> Unit, onStart: () -> Unit) {
+internal fun BoxScope.AimPanel(
+    state: LiveState,
+    onClose: () -> Unit,
+    onStart: () -> Unit,
+    front: Boolean = false,
+    onFlipCamera: (() -> Unit)? = null,
+) {
     CircleButton(Icons.Close, "Close", onClose, Modifier.align(Alignment.TopStart), overlay = true)
+    if (onFlipCamera != null) {
+        CircleButton(
+            Icons.SwitchCamera,
+            if (front) "Use the back camera" else "Use the front camera",
+            onFlipCamera,
+            Modifier.align(Alignment.TopEnd),
+            overlay = true,
+        )
+    }
     val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val label = when {
         state.shots.isNotEmpty() -> "Carry on"

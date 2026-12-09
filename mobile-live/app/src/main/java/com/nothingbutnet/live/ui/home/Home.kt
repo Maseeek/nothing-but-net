@@ -3,12 +3,12 @@ package com.nothingbutnet.live.ui.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.nothingbutnet.live.ui.components.Figures
@@ -257,7 +257,7 @@ private fun Hero(state: HomeState, animate: Boolean, modifier: Modifier) {
         TickDial(sweep, Modifier.size(300.dp))
         Column(Modifier.padding(top = 86.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Eyebrow("All-time FG")
-            PercentText((sweep.value * 100).roundToInt(), 84, Modifier.padding(top = 6.dp))
+            PercentText((sweep.value * 100).roundToInt(), 84, Modifier.padding(top = 6.dp), hang = true)
             Text(
                 "${state.makes} of ${state.attempts} made",
                 Modifier.padding(top = 4.dp),
@@ -290,11 +290,29 @@ private fun Delta(change: Double, over: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            "${if (points > 0) "▲" else if (points < 0) "▼" else "•"} ${abs(points)}",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-            color = color,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Drawn, because Cal Sans has no triangles and a fallback font's would not match.
+            if (points != 0) {
+                Canvas(Modifier.size(width = 8.dp, height = 7.dp)) {
+                    val tip = if (points > 0) 0f else size.height
+                    val base = size.height - tip
+                    drawPath(
+                        androidx.compose.ui.graphics.Path().apply {
+                            moveTo(size.width / 2, tip)
+                            lineTo(size.width, base)
+                            lineTo(0f, base)
+                            close()
+                        },
+                        color,
+                    )
+                }
+            }
+            Text(
+                if (points == 0) "• 0" else "${abs(points)}",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = color,
+            )
+        }
         Text(over, style = MaterialTheme.typography.labelMedium, color = Silver)
     }
 }
