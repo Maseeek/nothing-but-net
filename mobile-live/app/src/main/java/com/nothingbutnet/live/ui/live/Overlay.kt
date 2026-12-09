@@ -30,9 +30,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.nothingbutnet.live.capture.CloseUp
 import com.nothingbutnet.live.engine.Rim
-import com.nothingbutnet.live.ui.theme.Bone
+import com.nothingbutnet.live.ui.theme.Chalk
 import com.nothingbutnet.live.ui.theme.Ember
-import com.nothingbutnet.live.ui.theme.EmberBright
+import com.nothingbutnet.live.ui.theme.EmberLight
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -67,7 +67,7 @@ internal fun TrackingOverlay(viewModel: LiveViewModel, placement: Placement, rim
             seen[0] = frame
             if (frame.ballVisible) trail.add(frame.ballX, frame.ballY) else trail.clear()
         }
-        rim?.let { drawRim(it, placement, Bone.copy(alpha = 0.75f)) }
+        rim?.let { drawRim(it, placement, Chalk.copy(alpha = 0.75f)) }
 
         frame.arc?.let { arc ->
             // The flight the engine expects from here: up to three quarters of a second.
@@ -76,7 +76,7 @@ internal fun TrackingOverlay(viewModel: LiveViewModel, placement: Placement, rim
                 val t = i * 0.03f
                 val y = arc.ay + arc.by * t + arc.cy * t * t
                 val p = Offset(placement.x(arc.ax + arc.bx * t), placement.y(y))
-                previous?.let { if (i % 2 == 0) drawLine(Bone.copy(alpha = 0.8f), it, p, 3.dp.toPx(), StrokeCap.Round) }
+                previous?.let { if (i % 2 == 0) drawLine(Chalk.copy(alpha = 0.8f), it, p, 3.dp.toPx(), StrokeCap.Round) }
                 previous = p
                 if (rim != null && arc.by + 2 * arc.cy * t > 0 && y > maxOf(rim.leftY, rim.rightY)) break
             }
@@ -94,7 +94,7 @@ internal fun TrackingOverlay(viewModel: LiveViewModel, placement: Placement, rim
         }
         if (frame.ballVisible) {
             drawCircle(
-                EmberBright, frame.ballR * placement.scale * 1.25f,
+                EmberLight, frame.ballR * placement.scale * 1.25f,
                 Offset(placement.x(frame.ballX), placement.y(frame.ballY)), style = Stroke(3.dp.toPx()),
             )
         }
@@ -179,7 +179,7 @@ internal fun RimAimer(
                 }
             },
     ) {
-        drawRim(rim, placement, Bone)
+        drawRim(rim, placement, Chalk)
         handle(Offset(placement.x(rim.leftX), placement.y(rim.leftY)))
         handle(Offset(placement.x(rim.rightX), placement.y(rim.rightY)))
         closeUp()?.let { drawCloseUp(it, rim, placement) }
@@ -216,7 +216,7 @@ private fun DrawScope.drawCloseUp(shot: CloseUp, rim: Rim, placement: Placement)
         val spot = Offset(centre.x - radius + shot.x * side, centre.y - radius + shot.y * side)
         val arm = 16.dp.toPx()
         val line = 1.5.dp.toPx()
-        for ((color, width) in listOf(Color.Black.copy(alpha = 0.5f) to line * 2.4f, EmberBright to line)) {
+        for ((color, width) in listOf(Color.Black.copy(alpha = 0.5f) to line * 2.4f, EmberLight to line)) {
             drawLine(color, spot - Offset(arm, 0f), spot - Offset(4.dp.toPx(), 0f), width)
             drawLine(color, spot + Offset(4.dp.toPx(), 0f), spot + Offset(arm, 0f), width)
             drawLine(color, spot - Offset(0f, arm), spot - Offset(0f, 4.dp.toPx()), width)
@@ -230,9 +230,9 @@ private fun DrawScope.handle(at: Offset) {
     val grip = at + Offset(0f, 64.dp.toPx())
     val shade = Color.Black.copy(alpha = 0.45f)
     drawLine(shade, at + Offset(0f, 9.dp.toPx()), grip, 5.dp.toPx())
-    drawLine(Bone, at + Offset(0f, 9.dp.toPx()), grip, 2.dp.toPx())
+    drawLine(Chalk, at + Offset(0f, 9.dp.toPx()), grip, 2.dp.toPx())
     drawCircle(shade, 10.dp.toPx(), at, style = Stroke(5.dp.toPx()))
-    drawCircle(EmberBright, 9.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
+    drawCircle(EmberLight, 9.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
     drawCircle(Color.White, 1.5.dp.toPx(), at)
     drawCircle(Ember, 16.dp.toPx(), grip)
     drawCircle(Color.White, 16.dp.toPx(), grip, style = Stroke(2.dp.toPx()))
