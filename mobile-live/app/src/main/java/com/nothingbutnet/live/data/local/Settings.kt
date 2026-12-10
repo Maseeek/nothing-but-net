@@ -17,6 +17,8 @@ data class SettingsState(
     val voice: Boolean = false,
     val haptics: Boolean = true,
     val showEngineStats: Boolean = false,
+    /** Film with the selfie camera, so the screen faces the shooter. */
+    val frontCamera: Boolean = false,
 ) {
     fun engineConfig() = EngineConfig(
         ballToRim = if (miniHoop) 0.2f else 0.264f,
@@ -43,6 +45,7 @@ class Settings @Inject constructor(@ApplicationContext context: Context) {
             .putBoolean("voice", s.voice)
             .putBoolean("haptics", s.haptics)
             .putBoolean("showEngineStats", s.showEngineStats)
+            .putBoolean("frontCamera", s.frontCamera)
             .apply()
     }
 
@@ -56,6 +59,7 @@ class Settings @Inject constructor(@ApplicationContext context: Context) {
             voice = prefs.getBoolean("voice", d.voice),
             haptics = prefs.getBoolean("haptics", d.haptics),
             showEngineStats = prefs.getBoolean("showEngineStats", d.showEngineStats),
+            frontCamera = prefs.getBoolean("frontCamera", d.frontCamera),
         )
     }
 }

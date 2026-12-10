@@ -81,4 +81,4 @@ app/src/main/java/com/nothingbutnet/live/
 └── ui/                     home, live, session, settings, sign-in
 ```
 
-Fonts are Barlow and Barlow Condensed, under the licence in `licenses/`.
+The interface follows the website's "Liquid Glass & Ember" design (`DESIGN_SYSTEM.md`): glass panels over a slow ember background, with type split as on the website: Cal Sans for headings, numbers and buttons, Inter for body text and labels. Both are cut down to Latin, under the licences in `licenses/`.
