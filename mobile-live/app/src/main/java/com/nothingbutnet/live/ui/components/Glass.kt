@@ -58,8 +58,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,22 +155,28 @@ fun EmberBackdrop(modifier: Modifier = Modifier, moving: Boolean = true) {
  * and a border that is brightest at that corner and fades out towards the opposite one. There is no
  * blur behind it; over the soft backdrop the gradient reads the same and costs nothing.
  */
-fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), tint: Color = GlassTint.copy(alpha = 0.42f), lit: Boolean = true): Modifier =
+fun Modifier.glass(
+    shape: Shape = RoundedCornerShape(24.dp),
+    tint: Color = GlassTint.copy(alpha = 0.42f),
+    lit: Boolean = true,
+    overhead: Boolean = false,
+): Modifier =
     clip(shape).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         // The light falls along the longer side, so a wide card and a tall one catch it the same way.
-        val reach = Offset(minOf(size.width, size.height * 1.6f), minOf(size.height, size.width * 0.9f))
+        // [overhead] lights it straight from above instead, so a symmetrical strip stays even across.
+        val reach = if (overhead) Offset(0f, size.height) else Offset(minOf(size.width, size.height * 1.6f), minOf(size.height, size.width * 0.9f))
         val light = Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.085f),
+            0f to Color.White.copy(alpha = if (overhead) 0.06f else 0.085f),
             0.5f to Color.White.copy(alpha = 0.025f),
             1f to Color.Transparent,
             start = Offset.Zero,
             end = reach,
         )
         val edge = Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.30f),
-            0.45f to Color.White.copy(alpha = 0.07f),
-            1f to Color.White.copy(alpha = 0.035f),
+            0f to Color.White.copy(alpha = if (overhead) 0.18f else 0.30f),
+            0.45f to Color.White.copy(alpha = if (overhead) 0.09f else 0.07f),
+            1f to Color.White.copy(alpha = if (overhead) 0.07f else 0.035f),
             start = Offset.Zero,
             end = reach,
         )
@@ -203,7 +213,7 @@ fun HeaderPill(text: String, modifier: Modifier = Modifier, dot: Boolean = false
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (dot) PulseDot(color, pulse)
-        Text(text.uppercase(), style = Eyebrow, color = Chalk)
+        Text(text.uppercase(), style = com.nothingbutnet.live.ui.theme.PillLabel, color = Chalk)
     }
 }
 
@@ -226,6 +236,12 @@ fun PulseDot(color: Color, pulse: Boolean = true, size: Dp = 7.dp) {
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = Silver) {
     Text(text.uppercase(), modifier, style = Eyebrow, color = color)
+}
+
+/** A card's or section's heading in Cal Sans capitals, as the website's .card-header h3. */
+@Composable
+fun CardHeading(text: String, modifier: Modifier = Modifier, color: Color = Silver) {
+    Text(text.uppercase(), modifier.semantics { heading() }, style = com.nothingbutnet.live.ui.theme.CardHeading, color = color)
 }
 
 /** .bento-icon-wrapper: an ember-tinted tile that holds an icon. */
@@ -331,19 +347,43 @@ fun Modifier.groupedGlass(first: Boolean, last: Boolean, inset: Dp = 18.dp, radi
     }
 }
 
-/** A row of figures straight on the page, split by hairlines. */
+/** A row of small figures in one glass strip, split by hairlines, as the website's small stat cards. */
 @Composable
-fun Figures(items: List<Pair<String, String>>, modifier: Modifier = Modifier, size: Int = 28) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+fun Figures(items: List<Pair<String, String>>, modifier: Modifier = Modifier, size: Int = 26) {
+    // Proportional, without a tabular 1's gap, and tracked a little looser than the hero number.
+    val style = com.nothingbutnet.live.ui.theme.scoreboard(size).copy(fontFeatureSettings = "pnum", letterSpacing = (-0.015f * size).sp)
+    Row(
+        modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp), overhead = true),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         items.forEachIndexed { i, (value, label) ->
-            if (i > 0) Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.09f)))
-            Column(
-                Modifier.weight(1f).semantics(mergeDescendants = true) { },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(value, style = com.nothingbutnet.live.ui.theme.scoreboard(size), color = Chalk, maxLines = 1)
-                Eyebrow(label, Modifier.padding(top = 4.dp), color = com.nothingbutnet.live.ui.theme.Smoke)
-            }
+            if (i > 0) Box(Modifier.width(1.dp).height(28.dp).background(Color.White.copy(alpha = 0.11f)))
+            Figure(value, label, style, Modifier.weight(1f))
+        }
+    }
+}
+
+/** A figure over its label, spaced by their ink: as much room above the digits as below the label. */
+@Composable
+private fun Figure(value: String, label: String, style: TextStyle, modifier: Modifier) {
+    Layout(
+        content = {
+            Text(value, style = style, color = Chalk, maxLines = 1)
+            Text(label.uppercase(), style = Eyebrow, color = Silver.copy(alpha = 0.8f), maxLines = 1)
+        },
+        modifier = modifier.semantics(mergeDescendants = true) { },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val number = measurables[0].measure(loose)
+        val name = measurables[1].measure(loose)
+        val margin = 17.dp.toPx()
+        // Cal Sans figures and Inter capitals stand about 0.72 em tall.
+        val numberBaseline = margin + 0.72f * style.fontSize.toPx()
+        val nameBaseline = numberBaseline + 10.dp.toPx() + 0.72f * Eyebrow.fontSize.toPx()
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(number.width, name.width)
+        layout(width, (nameBaseline + margin).roundToInt()) {
+            number.place((width - number.width) / 2, (numberBaseline - number[FirstBaseline]).roundToInt())
+            name.place((width - name.width) / 2, (nameBaseline - name[FirstBaseline]).roundToInt())
         }
     }
 }

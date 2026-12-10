@@ -55,9 +55,13 @@ val Down = Color(0xFFF87171)
 /** Glass dense enough to read over a live camera picture, dark enough not to look muddy on it. */
 val CameraGlass = Color(0xC40A0914)
 
+// Type is split as on the website (src/client/css/index.css): Cal Sans, --font-heading, for headings,
+// big numbers, buttons, the wordmark and titles; Inter, --font-body, for running text, captions, the
+// small labels under figures, and inputs.
+
 /**
- * Cal Sans for everything, headings and text alike. It has a single weight, so every weight a style
- * asks for points at the same file: Android would otherwise smear a fake bold over it.
+ * Cal Sans, the website's heading font. It has a single weight, so every weight a style asks for
+ * points at the same file: the website turns off synthetic bold, and Android would smear one over it.
  */
 val CalSans = FontFamily(
     listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { Font(R.font.calsans_regular, it) },
@@ -65,6 +69,13 @@ val CalSans = FontFamily(
 
 /** Cal Sans cut at its largest optical size, for numbers and headlines. */
 val CalSansDisplay = FontFamily(Font(R.font.calsans_display, FontWeight.Normal))
+
+/** Inter, the website's body font. */
+val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+)
 
 /** Big numbers, as .metric-value on the website. Tabular, so digits do not shift as the score changes. */
 fun scoreboard(size: Int) = TextStyle(
@@ -75,12 +86,30 @@ fun scoreboard(size: Int) = TextStyle(
     fontFeatureSettings = "tnum",
 )
 
-/** .metric-label: small capitals spaced wide. */
+/** .metric-label and .small-label: the small Inter capitals, spaced wide, that name a figure. */
 val Eyebrow = TextStyle(
-    fontFamily = CalSans,
+    fontFamily = Inter,
+    fontWeight = FontWeight.Medium,
     fontSize = 11.sp,
     lineHeight = 14.sp,
-    letterSpacing = 1.8.sp,
+    letterSpacing = 1.6.sp,
+)
+
+/** .card-header h3: a card's heading in Cal Sans capitals. */
+val CardHeading = TextStyle(
+    fontFamily = CalSans,
+    fontSize = 13.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 1.1.sp,
+)
+
+/** .header-pill: semibold Inter capitals. */
+val PillLabel = TextStyle(
+    fontFamily = Inter,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 11.sp,
+    lineHeight = 14.sp,
+    letterSpacing = 1.1.sp,
 )
 
 private val type = Typography(
@@ -89,12 +118,13 @@ private val type = Typography(
     headlineLarge = TextStyle(fontFamily = CalSansDisplay, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.4).sp),
     headlineMedium = TextStyle(fontFamily = CalSans, fontSize = 27.sp, lineHeight = 32.sp, letterSpacing = (-0.4).sp),
     titleLarge = TextStyle(fontFamily = CalSans, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
-    // Cal Sans is drawn tight for headlines, so the small sizes get a little air between letters.
+    // Row and step titles, as .setting-info h3 and .step h3.
     titleMedium = TextStyle(fontFamily = CalSans, fontSize = 16.sp, lineHeight = 22.sp),
-    bodyLarge = TextStyle(fontFamily = CalSans, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp),
-    bodyMedium = TextStyle(fontFamily = CalSans, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.15.sp),
+    bodyLarge = TextStyle(fontFamily = Inter, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontFamily = Inter, fontSize = 14.sp, lineHeight = 21.sp),
+    // Buttons, as the website's button rule.
     labelLarge = TextStyle(fontFamily = CalSans, fontSize = 17.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    labelMedium = TextStyle(fontFamily = CalSans, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.2.sp),
+    labelMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
 )
 
 private val colors = darkColorScheme(

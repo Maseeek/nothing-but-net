@@ -75,7 +75,7 @@ import com.nothingbutnet.live.ui.theme.EaseOut
 import com.nothingbutnet.live.ui.theme.Ember
 import com.nothingbutnet.live.ui.theme.EmberDeep
 import com.nothingbutnet.live.ui.theme.EmberLight
-import com.nothingbutnet.live.ui.theme.CalSans
+import com.nothingbutnet.live.ui.theme.Inter
 import com.nothingbutnet.live.ui.theme.Silver
 import com.nothingbutnet.live.ui.theme.Smoke
 
@@ -378,7 +378,7 @@ fun Field(
     val ring by animateFloatAsState(if (focused) 1f else 0f, tween(200), label = "ring")
     val shape = RoundedCornerShape(16.dp)
     val resting = MaterialTheme.typography.bodyLarge.copy(color = Smoke)
-    val floated = TextStyle(fontFamily = CalSans, fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 0.2.sp, color = if (focused) EmberLight else Silver)
+    val floated = TextStyle(fontFamily = Inter, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 14.sp, color = if (focused) EmberLight else Silver)
     BasicTextField(
         value,
         onChange,

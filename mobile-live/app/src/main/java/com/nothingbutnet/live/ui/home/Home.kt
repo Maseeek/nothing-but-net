@@ -12,7 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.nothingbutnet.live.ui.components.Figures
-import com.nothingbutnet.live.ui.components.TickDial
+import com.nothingbutnet.live.ui.components.DialReading
 import com.nothingbutnet.live.ui.components.groupedGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -72,7 +73,7 @@ import com.nothingbutnet.live.data.auth.AuthState
 import com.nothingbutnet.live.domain.Session
 import com.nothingbutnet.live.ui.components.ButtonStyle
 import com.nothingbutnet.live.ui.components.CircleButton
-import com.nothingbutnet.live.ui.components.Eyebrow
+import com.nothingbutnet.live.ui.components.CardHeading
 import com.nothingbutnet.live.ui.components.GlassCard
 import com.nothingbutnet.live.ui.components.HeaderPill
 import com.nothingbutnet.live.ui.components.Icons
@@ -188,10 +189,11 @@ fun HomeContent(state: HomeState, onStart: () -> Unit, onClip: (String) -> Unit,
                     item("figures") {
                         Figures(
                             listOf("${state.attempts}" to "Shots", "${state.bestRun}" to "Best run", "${state.sessions.size}" to "Sessions"),
-                            Modifier.padding(top = 8.dp, bottom = 28.dp).riseIn(2, intro),
+                            // Close to the form card, like a bento grid; further from a heading.
+                            Modifier.padding(top = 14.dp, bottom = if (state.sessions.size > 1) 14.dp else 28.dp).riseIn(2, intro),
                         )
                     }
-                    if (state.sessions.size > 1) item("trend") { FormCard(state.trend, Modifier.padding(bottom = 32.dp).riseIn(3, intro)) }
+                    if (state.sessions.size > 1) item("trend") { FormCard(state.trend, Modifier.padding(bottom = 28.dp).riseIn(3, intro)) }
                     item("heading") { SectionTitle("Sessions", "${state.sessions.size}", Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp).riseIn(4, intro)) }
                     itemsIndexed(state.sessions, key = { _, s -> s.id }) { i, s ->
                         SessionRow(
@@ -251,25 +253,18 @@ private fun NavPill(onSettings: () -> Unit, modifier: Modifier) {
 
 @Composable
 private fun Hero(state: HomeState, animate: Boolean, modifier: Modifier) {
-    val sweep = rememberSweep(state.fg, animate)
-    // The dial is open at the bottom; the change over recent sessions sits just under that gap.
-    Box(modifier.fillMaxWidth().height(if (state.recentChange != null) 300.dp else 266.dp), contentAlignment = Alignment.TopCenter) {
-        TickDial(sweep, Modifier.size(300.dp))
-        Column(Modifier.padding(top = 86.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Eyebrow("All-time FG")
-            PercentText((sweep.value * 100).roundToInt(), 84, Modifier.padding(top = 6.dp), hang = true)
-            Text(
-                "${state.makes} of ${state.attempts} made",
-                Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Silver,
-            )
-        }
-        state.recentChange?.let { Delta(it, "last ${HomeState.RECENT}", Modifier.align(Alignment.BottomCenter)) }
-    }
+    DialReading(
+        rememberSweep(state.fg, animate),
+        "All-time FG",
+        modifier.fillMaxWidth(),
+        dial = 288.dp,
+        size = 80,
+        caption = "${state.makes} of ${state.attempts} made",
+        footer = state.recentChange?.let { { Delta(it, "last ${HomeState.RECENT}") } },
+    )
 }
 
-/** The website's .item-delta: green up, red down. */
+/** The website's .item-delta in a dark capsule: the change in green or red, so it never fights the ember. */
 @Composable
 private fun Delta(change: Double, over: String, modifier: Modifier = Modifier) {
     val points = change.roundToInt()
@@ -284,16 +279,17 @@ private fun Delta(change: Double, over: String, modifier: Modifier = Modifier) {
                 contentDescription = "${if (points >= 0) "Up" else "Down"} ${abs(points)} points over the $over sessions"
             }
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.10f))
-            .border(1.dp, color.copy(alpha = 0.22f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .background(GlassTint.copy(alpha = 0.55f))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.07f))), CircleShape)
+            .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             // Drawn, because Cal Sans has no triangles and a fallback font's would not match.
             if (points != 0) {
-                Canvas(Modifier.size(width = 8.dp, height = 7.dp)) {
+                // Raised a touch to centre on the digit's capitals rather than the whole line.
+                Canvas(Modifier.offset(y = (-0.75).dp).size(width = 8.dp, height = 7.dp)) {
                     val tip = if (points > 0) 0f else size.height
                     val base = size.height - tip
                     drawPath(
@@ -393,7 +389,7 @@ private fun Welcome(modifier: Modifier) {
 @Composable
 private fun SetupCard(modifier: Modifier) {
     GlassCard(modifier.fillMaxWidth(), radius = 28.dp) {
-        Eyebrow("Where to put your phone")
+        CardHeading("Where to put your phone")
         SetupDiagram(Modifier.padding(top = 14.dp))
     }
 }
@@ -402,7 +398,7 @@ private fun SetupCard(modifier: Modifier) {
 @Composable
 private fun Steps(modifier: Modifier) {
     GlassCard(modifier.fillMaxWidth(), radius = 28.dp, padding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp)) {
-        Eyebrow("How it works")
+        CardHeading("How it works")
         Column(Modifier.padding(top = 18.dp)) {
             Step(1, "Side-on to the hoop", "Level with the shooter, looking across at the rim, somewhere it will not get knocked.", last = false)
             Step(2, "Line up the rim", "Drag two rings onto the ends of the rim, leaving out the bracket that holds it.", last = false)

@@ -44,7 +44,7 @@ import com.nothingbutnet.live.data.auth.AuthState
 import com.nothingbutnet.live.data.local.Settings
 import com.nothingbutnet.live.data.local.SettingsState
 import com.nothingbutnet.live.ui.components.ButtonStyle
-import com.nothingbutnet.live.ui.components.Eyebrow
+import com.nothingbutnet.live.ui.components.CardHeading
 import com.nothingbutnet.live.ui.components.GlassCard
 import com.nothingbutnet.live.ui.components.IconWell
 import com.nothingbutnet.live.ui.components.Icons
@@ -249,7 +249,7 @@ private fun Avatar(name: String) {
 @Composable
 private fun Section(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.padding(top = 28.dp)) {
-        Eyebrow(title, Modifier.padding(start = 6.dp, bottom = 10.dp).semantics { heading() }, color = Smoke)
+        CardHeading(title, Modifier.padding(start = 6.dp, bottom = 10.dp), color = Silver)
         GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), content = content)
     }
 }

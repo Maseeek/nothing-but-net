@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.PaddingValues
 import com.nothingbutnet.live.ui.theme.EmberLight
@@ -274,7 +275,7 @@ fun AuthContent(
                                     onClear()
                                 }
                                 .padding(horizontal = 6.dp, vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = EmberLight,
                         )
                     }

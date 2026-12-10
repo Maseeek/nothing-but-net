@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -64,12 +63,11 @@ import com.nothingbutnet.live.domain.degrees
 import com.nothingbutnet.live.ui.components.AngleChart
 import com.nothingbutnet.live.ui.components.ButtonStyle
 import com.nothingbutnet.live.ui.components.Eyebrow
-import com.nothingbutnet.live.ui.components.TickDial
+import com.nothingbutnet.live.ui.components.DialReading
 import com.nothingbutnet.live.ui.components.GlassCard
 import com.nothingbutnet.live.ui.components.HeaderPill
 import com.nothingbutnet.live.ui.components.Icons
 import com.nothingbutnet.live.ui.components.NbnButton
-import com.nothingbutnet.live.ui.components.PercentText
 import com.nothingbutnet.live.ui.components.Rule
 import com.nothingbutnet.live.ui.components.ShotGrid
 import com.nothingbutnet.live.ui.components.TopBar
@@ -174,7 +172,7 @@ fun SessionContent(
             Hero(session, intro, Modifier.padding(top = 18.dp).riseIn(1, intro))
             Figures(
                 listOf("${session.makes}" to "Makes", "${session.misses}" to "Misses", "${session.longestStreak}" to "Best run"),
-                Modifier.padding(top = 4.dp, bottom = 28.dp).riseIn(2, intro),
+                Modifier.padding(top = 14.dp, bottom = 14.dp).riseIn(2, intro),
             )
 
             GlassCard(Modifier.fillMaxWidth().animateContentSize(tween(240)).riseIn(3, intro), padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp)) {
@@ -292,14 +290,7 @@ fun SessionContent(
 
 @Composable
 private fun Hero(session: Session, animate: Boolean, modifier: Modifier) {
-    val sweep = rememberSweep(session.fg, animate)
-    Box(modifier.fillMaxWidth().height(268.dp), contentAlignment = Alignment.TopCenter) {
-        TickDial(sweep, Modifier.size(260.dp), ticks = 50, length = 14.dp)
-        Column(Modifier.padding(top = 78.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Eyebrow("Field goal")
-            PercentText((sweep.value * 100).roundToInt(), 72, Modifier.padding(top = 4.dp), hang = true)
-        }
-    }
+    DialReading(rememberSweep(session.fg, animate), "Field goal", modifier.fillMaxWidth(), dial = 260.dp, ticks = 51, length = 13.dp, size = 72)
 }
 
 /** What the marks mean, drawn with the marks themselves. */

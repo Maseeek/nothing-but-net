@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -64,7 +65,8 @@ import com.nothingbutnet.live.ui.theme.Ember
 import com.nothingbutnet.live.ui.theme.EmberDeep
 import com.nothingbutnet.live.ui.theme.EmberLight
 import com.nothingbutnet.live.ui.theme.Gold
-import com.nothingbutnet.live.ui.theme.CalSans
+import com.nothingbutnet.live.ui.theme.Inter
+import androidx.compose.ui.text.font.FontWeight
 import com.nothingbutnet.live.ui.theme.Night
 import com.nothingbutnet.live.ui.theme.Silver
 import com.nothingbutnet.live.ui.theme.Smoke
@@ -117,7 +119,7 @@ fun ShotStrip(shots: List<Shot>, modifier: Modifier = Modifier, mark: Dp = 9.dp,
 @Composable
 fun ShotGrid(shots: List<Shot>, selected: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val number = remember { TextStyle(fontFamily = CalSans, fontSize = 13.sp, letterSpacing = 0.2.sp, fontFeatureSettings = "tnum") }
+    val number = remember { TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, fontFeatureSettings = "tnum") }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // As many columns as fit at a comfortable size, spread across the whole width like a calendar.
         val columns = maxOf(5, (maxWidth / 52.dp).toInt())
@@ -175,11 +177,13 @@ fun rememberSweep(percent: Double, animate: Boolean): State<Float> {
 }
 
 /**
- * The hero dial: a ring of ticks open at the bottom, lit from the left up to the percentage. The lit
- * ticks warm from deep ember to gold as they go, glow, and end in a white needle.
+ * The hero dial: a ring of ticks open at the bottom that fills like a glass, up both sides at once
+ * from the gap to the top, so it is symmetrical whatever it shows. Full, the sides meet on the centre
+ * tick ([ticks] is odd so there is one). The lit ticks warm from deep ember low down towards gold,
+ * hottest at the level, glow, and end in a pale needle on each side.
  */
 @Composable
-fun TickDial(sweep: State<Float>, modifier: Modifier = Modifier, ticks: Int = 56, length: Dp = 15.dp) {
+fun TickDial(sweep: State<Float>, modifier: Modifier = Modifier, ticks: Int = 57, length: Dp = 15.dp) {
     val glow = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -188,49 +192,128 @@ fun TickDial(sweep: State<Float>, modifier: Modifier = Modifier, ticks: Int = 56
         }
     }
     Canvas(modifier) {
-        val span = 264f
-        val start = 90f + (360f - span) / 2
         val long = length.toPx()
         val width = 3.2.dp.toPx()
-        val outer = size.minDimension / 2 - long * 0.3f
+        val outer = dialOuter(size.minDimension, long)
         val s = sweep.value
-        val lit = (s * (ticks - 1)).roundToInt().let { if (s <= 0.001f) -1 else it }
-        // A warm pool behind the number, as bright as the dial is full.
+        val half = (ticks - 1) / 2
+        // How far up each side is lit, in ticks from the gap. -1 lights nothing.
+        val level = if (s <= 0.001f) -1 else (s * half).roundToInt()
+        // A warm pool behind the number, brighter the fuller the dial.
         drawCircle(
-            Brush.radialGradient(listOf(Ember.copy(alpha = 0.20f * s.coerceAtLeast(0.25f)), Color.Transparent), center, outer),
+            Brush.radialGradient(listOf(Ember.copy(alpha = 0.12f + 0.08f * s), Color.Transparent), center, outer),
             outer, center,
         )
-        fun ends(i: Int, grow: Float): Pair<Offset, Offset> {
-            val a = Math.toRadians((start + span * i / (ticks - 1)).toDouble())
+        fun ends(i: Int, inward: Float, outward: Float = 0f): Pair<Offset, Offset> {
+            val a = Math.toRadians((DialStart + DialSpan * i / (ticks - 1)).toDouble())
             val dir = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
-            return center + dir * (outer - long * grow) to center + dir * outer
+            return center + dir * (outer - inward) to center + dir * (outer + outward)
         }
+        fun height(i: Int) = minOf(i, ticks - 1 - i)
         drawIntoCanvas {
             glow.strokeWidth = width * 1.6f
             glow.maskFilter = BlurMaskFilter(width * 3f, BlurMaskFilter.Blur.NORMAL)
-            for (i in 0..lit) {
-                val (p, q) = ends(i, 1f)
+            for (i in 0 until ticks) {
+                if (height(i) > level) continue
+                val (p, q) = ends(i, long)
                 it.nativeCanvas.drawLine(p.x, p.y, q.x, q.y, glow)
             }
         }
         for (i in 0 until ticks) {
-            val needle = i == lit
-            val (p, q) = ends(i, if (needle) 1.45f else 1f)
+            val h = height(i)
+            val needle = h == level
+            val (p, q) = if (needle) ends(i, long + 2.dp.toPx(), 1.5.dp.toPx()) else ends(i, long)
             val color = when {
-                needle -> Chalk
-                i < lit -> heat(i / (ticks - 1f))
-                else -> Color.White.copy(alpha = 0.09f)
+                // Pure white only where the two sides meet; otherwise a warm ivory that belongs to the ember.
+                needle -> if (h == half) Chalk else Ivory
+                // By height, and by how near the level it is, so the top of any fill runs hottest.
+                h < level -> heat(0.35f * h / half + 0.65f * h / level)
+                else -> Color.White.copy(alpha = 0.16f)
             }
-            drawLine(color, p, q, if (needle) width * 1.15f else width, StrokeCap.Round)
+            drawLine(color, p, q, width, StrokeCap.Round)
         }
     }
 }
 
-/** Deep ember at the start of the dial, through the website's hot orange, to gold at the very end. */
+/** Where the dial's ring starts and how far round it runs, in degrees clockwise from three o'clock. */
+private const val DialSpan = 264f
+private const val DialStart = 90f + (360f - DialSpan) / 2
+private val Ivory = Color(0xE6FFEBD2)
+
+/** The radius of the ticks' outer ends, for a dial [size] across with ticks [long] long. */
+private fun dialOuter(size: Float, long: Float) = size / 2 - long * 0.3f
+
+/** Deep ember at the bottom of the dial, through the website's hot orange, to gold at the top. */
 private fun heat(t: Float): Color = when {
     t < 0.55f -> androidx.compose.ui.graphics.lerp(EmberDeep, Blaze, t / 0.55f)
     else -> androidx.compose.ui.graphics.lerp(Blaze, Color(0xFFFFB020), (t - 0.55f) / 0.45f)
 }
+
+/**
+ * A [TickDial] with its reading inside: [label] above the percentage, [caption] below it, and
+ * [footer] in the gap at the bottom. The lines are spaced alike and the block is centred on the
+ * ring: with a caption the percentage's capitals sit on the centre, without one the label and the
+ * percentage together do.
+ */
+@Composable
+fun DialReading(
+    sweep: State<Float>,
+    label: String,
+    modifier: Modifier = Modifier,
+    dial: Dp = 300.dp,
+    ticks: Int = 57,
+    length: Dp = 15.dp,
+    size: Int = 84,
+    caption: String? = null,
+    footer: (@Composable () -> Unit)? = null,
+) {
+    Layout(
+        content = {
+            TickDial(sweep, Modifier.size(dial), ticks, length)
+            Text(label.uppercase(), style = com.nothingbutnet.live.ui.theme.Eyebrow, color = Silver)
+            PercentText((sweep.value * 100).roundToInt(), size, balance = 0.55f)
+            if (caption != null) Text(caption, style = CaptionStyle, color = Silver)
+            if (footer != null) Box { footer() }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val ring = measurables[0].measure(loose)
+        val top = measurables[1].measure(loose)
+        val number = measurables[2].measure(loose)
+        val below = if (caption != null) measurables[3].measure(loose) else null
+        val foot = if (footer != null) measurables.last().measure(loose) else null
+        fun baseline(p: androidx.compose.ui.layout.Placeable) =
+            p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: (p.height * 0.8f).roundToInt()
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else ring.width
+        val cx = width / 2
+        val cy = ring.height / 2
+        val cap = CapHeight * size.sp.toPx()
+        val labelCap = CapHeight * com.nothingbutnet.live.ui.theme.Eyebrow.fontSize.toPx()
+        // The space between lines grows with the number, so a smaller dial keeps its proportions.
+        val gap = (size * 0.2f).dp.toPx()
+        // With a caption the number's capitals straddle the centre and the label and caption balance
+        // each other; without one, the label and number are centred together.
+        val numberBaseline = cy + cap / 2 + if (below == null) (gap + labelCap) / 2 else 0f
+        val labelBaseline = numberBaseline - cap - gap
+        val captionBaseline = numberBaseline + gap + CapHeight * CaptionStyle.fontSize.toPx()
+        // The footer sits inside the gap, centred between the ring's last ticks.
+        val long = length.toPx()
+        val tickMiddle = dialOuter(ring.height.toFloat(), long) - long / 2
+        val mouth = cy + tickMiddle * kotlin.math.cos(Math.toRadians((360.0 - DialSpan) / 2)).toFloat()
+        val footTop = foot?.let { (mouth - it.height / 2f).roundToInt() } ?: 0
+        val bottom = maxOf(mouth + long, footTop + (foot?.height ?: 0).toFloat())
+        layout(width, bottom.roundToInt()) {
+            ring.place(cx - ring.width / 2, 0)
+            top.place(cx - top.width / 2, (labelBaseline - baseline(top)).roundToInt())
+            number.place(cx - number.width / 2, (numberBaseline - baseline(number)).roundToInt())
+            below?.place(cx - below.width / 2, (captionBaseline - baseline(below)).roundToInt())
+            foot?.place(cx - foot.width / 2, footTop)
+        }
+    }
+}
+
+private val CaptionStyle = TextStyle(fontFamily = Inter, fontSize = 14.sp, lineHeight = 18.sp)
 
 /**
  * A number whose digits roll up when they change, like a scoreboard. The digits are tabular, so a
@@ -263,8 +346,8 @@ fun RollingNumber(value: Int, style: TextStyle, color: Color, modifier: Modifier
 @Composable
 fun TrendChart(values: List<Double>, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val label = remember { TextStyle(fontFamily = CalSans, fontSize = 10.sp, letterSpacing = 0.3.sp, color = Smoke, fontFeatureSettings = "tnum") }
-    val value = remember { TextStyle(fontFamily = CalSans, fontSize = 12.sp, letterSpacing = 0.2.sp, color = Chalk, fontFeatureSettings = "tnum") }
+    val label = remember { TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 10.sp, color = Smoke, fontFeatureSettings = "tnum") }
+    val value = remember { TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Chalk, fontFeatureSettings = "tnum") }
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(1000, delayMillis = 250, easing = EaseOut)) }
     Canvas(
@@ -366,7 +449,7 @@ private fun smooth(points: List<Offset>): Path {
 @Composable
 fun AngleChart(shots: List<Shot>, target: Int, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val label = remember { TextStyle(fontFamily = CalSans, fontSize = 11.sp, letterSpacing = 0.3.sp, color = Smoke) }
+    val label = remember { TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = Smoke) }
     val measured = shots.filter { it.releaseDeg > 0 }
     Canvas(
         modifier
@@ -416,16 +499,19 @@ fun AngleChart(shots: List<Shot>, target: Int, modifier: Modifier = Modifier) {
 }
 
 /**
- * A percentage with a small sign level with the top of the digits, like a unit. With [hang] the sign
- * sits just outside the measured width, so in a centred layout the digits alone are centred.
+ * A percentage with a small sign level with the top of the digits, like a unit. [balance] is the share
+ * of the sign's width left empty in front of the digits: centred, 0 centres the whole and 1 the digits
+ * alone. The sign is small and light, so the eye puts the middle somewhere between the two.
  */
 @Composable
-fun PercentText(value: Int, size: Int, modifier: Modifier = Modifier, rolling: Boolean = false, hang: Boolean = false) {
+fun PercentText(value: Int, size: Int, modifier: Modifier = Modifier, rolling: Boolean = false, balance: Float = 0f) {
     val signSize = (size * 0.42f).roundToInt().coerceAtLeast(13)
     Layout(
         content = {
             val style = com.nothingbutnet.live.ui.theme.scoreboard(size)
-            if (rolling) RollingNumber(value, style, Chalk) else Text("$value", style = style, color = Chalk)
+            // Rolling digits must be tabular so they do not shift; still ones read better proportional,
+            // without the wide gap a tabular 1 leaves.
+            if (rolling) RollingNumber(value, style, Chalk) else Text("$value", style = style.copy(fontFeatureSettings = "pnum"), color = Chalk)
             Text("%", style = com.nothingbutnet.live.ui.theme.scoreboard(signSize), color = EmberLight)
         },
         modifier = modifier.clearAndSetSemantics { contentDescription = "$value percent" },
@@ -437,10 +523,16 @@ fun PercentText(value: Int, size: Int, modifier: Modifier = Modifier, rolling: B
             p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: (p.height * 0.8f).roundToInt()
         // Lines up the top of the sign with the top of the digits, which stand one cap height tall.
         val signY = (baseline(digits) - CapHeight * size.sp.toPx()) - (baseline(sign) - CapHeight * signSize.sp.toPx())
-        // No gap: the glyphs' own side bearings already leave enough.
-        layout(digits.width + if (hang) 0 else sign.width, digits.height) {
-            digits.place(0, 0)
-            sign.place(digits.width, signY.roundToInt())
+        // The digits' tight tracking also trims the space after the last one, so the gap gives that
+        // back: without it a 7's arm runs into the sign. A share of the sign's width is mirrored on
+        // the left, so that when the whole is centred the digits sit nearer the middle.
+        val gap = (size * 0.035f).sp.roundToPx()
+        val lead = ((sign.width + gap) * balance).roundToInt()
+        // The digits' baseline, not the raised sign's, is the one to line up with.
+        val line = baseline(digits)
+        layout(lead + digits.width + gap + sign.width, digits.height, mapOf(FirstBaseline to line, LastBaseline to line)) {
+            digits.place(lead, 0)
+            sign.place(lead + digits.width + gap, signY.roundToInt())
         }
     }
 }
